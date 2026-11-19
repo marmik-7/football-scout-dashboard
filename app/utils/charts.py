@@ -1,71 +1,58 @@
 import plotly.graph_objects as go
-import plotly.express as px
 import pandas as pd
-import numpy as np
 
 from app.utils.styling import (
-    PANEL,
-    BORDER,
-    TEXT,
-    MUTED,
-    ACCENT,
-    POSITION_COLORS,
     CLUSTER_COLORS,
     ATTRIBUTE_COLUMNS,
     style_figure,
 )
 
 PLAYER_COMPARE_COLORS = [
-    "#10B981",  # Pitch Emerald
-    "#38BDF8",  # Sky Cyan
-    "#F59E0B",  # Amber
-    "#A855F7",  # Purple
+    "#B8F34A",  # Touchline Signature Lime
+    "#6EC4DB",  # Tactical Ice Cyan
+    "#E5A94C",  # Warm Amber
+    "#C88AD8",  # Violet Chalk
 ]
 
 
 def _get_chart_theme_tokens(theme="dark"):
-    """Centralized chart theme palette helper for dark and light themes."""
+    """Centralized TOUCHLINE chart theme palette helper (dark-first obsidian charcoal + signature lime)."""
     is_light = (theme == "light")
     return {
         "is_light": is_light,
-        "text_color": "#0F172A" if is_light else "#F8FAFC",
-        "muted_color": "#475569" if is_light else "#CBD5E1",
-        "grid_color": "rgba(15, 23, 42, 0.10)" if is_light else "rgba(128, 128, 128, 0.15)",
-        "line_color": "rgba(15, 23, 42, 0.16)" if is_light else "rgba(128, 128, 128, 0.20)",
-        "wedge_border": "rgba(15, 23, 42, 0.18)" if is_light else "rgba(128, 128, 128, 0.25)",
-        "zeroline_color": "rgba(15, 23, 42, 0.12)" if is_light else "rgba(128, 128, 128, 0.20)",
-        "halo_color": "rgba(16, 185, 129, 0.18)" if is_light else "rgba(16, 185, 129, 0.25)",
-        "pin_accent": "#059669" if is_light else "#10B981",
-        "pin_fill": "#FFFFFF" if is_light else "#0F172A",
-        "card_bg": "#FFFFFF" if is_light else "#1E293B",
+        "text_color": "#0B1220" if is_light else "#F0F2EB",
+        "muted_color": "#475569" if is_light else "#969D94",
+        "subtle_color": "#64748B" if is_light else "#7E867B",
+        "grid_color": "rgba(15, 23, 42, 0.09)" if is_light else "#232A23",
+        "line_color": "rgba(15, 23, 42, 0.16)" if is_light else "#303830",
+        "wedge_border": "rgba(255, 255, 255, 0.85)" if is_light else "#101310",
+        "zeroline_color": "rgba(15, 23, 42, 0.22)" if is_light else "#3D463D",
+        "halo_color": "rgba(5, 150, 105, 0.18)" if is_light else "rgba(184, 243, 74, 0.22)",
+        "pin_accent": "#059669" if is_light else "#B8F34A",
+        "pin_fill": "#FFFFFF" if is_light else "#101310",
+        "card_bg": "#FFFFFF" if is_light else "#191E19",
+        "attack_color": "#CF6A6A" if is_light else "#E07A5F",
+        "create_color": "#0284C7" if is_light else "#6CD4A0",
+        "defend_color": "#059669" if is_light else "#B8F34A",
     }
 
 
-def build_radar_chart(players, include_position_avg=False, position_avg_scores=None, height=380, theme="dark"):
+def build_radar_chart(players, include_position_avg=False, position_avg_scores=None, height=390, theme="dark"):
     """
-    Builds a 7-dimensional radar chart for one or multiple players.
-
-    Parameters:
-        players (list of dict/Series): List of player data dicts or Series.
-        include_position_avg (bool): Whether to overlay the position peer average.
-        position_avg_scores (dict): Dict of {attribute: score} for position average.
-        height (int): Figure height.
-        theme (str): 'dark' or 'light'.
+    Builds a 7-dimensional radar chart for one or multiple players with non-overlapping radial ticks
+    and vertex markers for crisp multi-candidate visual differentiation.
     """
     tokens = _get_chart_theme_tokens(theme)
-    is_light = tokens["is_light"]
     text_color = tokens["text_color"]
     muted_color = tokens["muted_color"]
     grid_color = tokens["grid_color"]
     line_color = tokens["line_color"]
 
     categories = list(ATTRIBUTE_COLUMNS.keys())
-    # Closed loop for radar chart
     categories_closed = categories + [categories[0]]
 
     fig = go.Figure()
 
-    # Optional position benchmark
     if include_position_avg and position_avg_scores:
         avg_values = [position_avg_scores.get(c, 50.0) for c in categories]
         avg_values_closed = avg_values + [avg_values[0]]
@@ -75,29 +62,33 @@ def build_radar_chart(players, include_position_avg=False, position_avg_scores=N
                 theta=categories_closed,
                 mode="lines",
                 name="Position Peer Avg",
-                line=dict(color=muted_color, width=1.8, dash="dash"),
+                line=dict(color=muted_color, width=1.6, dash="dash"),
                 hoverinfo="r+theta+name",
             )
         )
 
-    # Add each player trace
     multi_player = len(players) >= 3
     for i, p in enumerate(players):
         color = PLAYER_COMPARE_COLORS[i % len(PLAYER_COMPARE_COLORS)]
-        values = [float(p[ATTRIBUTE_COLUMNS[c]]) for c in categories]
+        values = [
+            50.0 if pd.isna(p.get(ATTRIBUTE_COLUMNS[c])) else float(p.get(ATTRIBUTE_COLUMNS[c]))
+            for c in categories
+        ]
         values_closed = values + [values[0]]
         player_label = p.get("Player_Unique", p.get("Player", f"Player {i+1}"))
-        fill_opacity = 0.04 if multi_player else 0.18
+        fill_opacity = 0.06 if multi_player else 0.16
 
         fig.add_trace(
             go.Scatterpolar(
                 r=values_closed,
                 theta=categories_closed,
+                mode="lines+markers",
                 fill="toself",
                 name=player_label,
                 line=dict(color=color, width=2.4),
+                marker=dict(color=color, size=5.5, line=dict(color=tokens["pin_fill"], width=1)),
                 fillcolor=f"rgba({int(color[1:3], 16)}, {int(color[3:5], 16)}, {int(color[5:7], 16)}, {fill_opacity})",
-                hovertemplate=f"<b>{player_label}</b><br>%{{theta}}: <b>%{{r:.1f}}</b><extra></extra>",
+                hovertemplate=f"<b>{player_label}</b><br>%{{theta}}: <b>%{{r:.1f}}th pct</b><extra></extra>",
             )
         )
 
@@ -110,42 +101,39 @@ def build_radar_chart(players, include_position_avg=False, position_avg_scores=N
                 visible=True,
                 range=[0, 100],
                 dtick=25,
+                angle=75,
+                tickangle=0,
                 tickfont=dict(color=muted_color, size=9.5),
                 gridcolor=grid_color,
                 linecolor=line_color,
             ),
             angularaxis=dict(
-                tickfont=dict(color=text_color, size=11),
+                tickfont=dict(color=text_color, size=11, weight=600),
                 gridcolor=grid_color,
                 linecolor=line_color,
+                rotation=90,
+                direction="clockwise",
             ),
         ),
         legend=dict(
             orientation="h",
             yanchor="top",
-            y=-0.15,
+            y=-0.16,
             xanchor="center",
             x=0.5,
             font=dict(color=text_color, size=10.5),
         ),
-        margin=dict(l=64, r=64, t=36, b=66),
+        margin=dict(l=76, r=76, t=40, b=78),
     )
     return fig
 
 
-def build_pizza_chart(player, height=400, theme="dark"):
+def build_pizza_chart(player, height=420, theme="dark"):
     """
-    Builds a StatsBomb/FBref-style 12-slice percentile pizza chart (polar bar chart).
-    Each wedge has a uniform angular width (26.5 deg) and radial distance equal to
-    the player's position-relative percentile rank (0-100), eliminating geometric area distortion.
-
-    Slices are partitioned into 3 color-coded tactical domains:
-      - Attacking (Crimson #EF4444): Goals/90, NP xG/90, Shot Quality, Finishing (G-xG)
-      - Possession & Creation (Sky Blue #0EA5E9): xA/90, Key Passes/90, Prog Passes/90, Prog Carries/90
-      - Defending & Physical (Pitch Lime #84CC16): pAdj Tackles/90, pAdj Interceptions/90, pAdj Clearances/90, Aerial Win %
+    Builds a StatsBomb-style 12-slice percentile pizza chart (polar bar chart) with an editorial hub hole.
+    Preserves 3 domain traces and 12 radial wedges cleanly.
     """
     tokens = _get_chart_theme_tokens(theme)
-    is_light = tokens["is_light"]
     text_color = tokens["text_color"]
     muted_color = tokens["muted_color"]
     grid_color = tokens["grid_color"]
@@ -168,7 +156,7 @@ def build_pizza_chart(player, height=400, theme="dark"):
     domains = [
         {
             "domain": "Attacking",
-            "color": "#EF4444",
+            "color": tokens["attack_color"],
             "metrics": [
                 ("Goals / 90", "Goals / 90", "Gls_per90_pct", "Gls_per90", "{:.2f}/90"),
                 ("NP xG / 90", "NP xG / 90", "npxG_per90_pct", "npxG_per90", "{:.2f}/90"),
@@ -178,7 +166,7 @@ def build_pizza_chart(player, height=400, theme="dark"):
         },
         {
             "domain": "Possession & Creation",
-            "color": "#0EA5E9",
+            "color": tokens["create_color"],
             "metrics": [
                 ("xAssists / 90", "xAssists / 90", "xA_per90_pct", "xA_per90", "{:.2f}/90"),
                 ("Key Passes / 90", "Key Passes<br>/ 90", "KP_per90_pct", "KP_per90", "{:.2f}/90"),
@@ -188,7 +176,7 @@ def build_pizza_chart(player, height=400, theme="dark"):
         },
         {
             "domain": "Defending (pAdj)",
-            "color": "#84CC16",
+            "color": tokens["defend_color"],
             "metrics": [
                 ("pAdj Tackles / 90", "pAdj Tackles<br>/ 90", "Tkl_pAdj_per90_pct", "Tkl_pAdj_per90", "{:.2f}/90"),
                 ("pAdj Interceptions / 90", "pAdj<br>Interceptions/90", "Int_pAdj_per90_pct", "Int_pAdj_per90", "{:.2f}/90"),
@@ -214,15 +202,17 @@ def build_pizza_chart(player, height=400, theme="dark"):
             labels.append(tick_label)
             g_angles.append(angle)
 
-            pct_val = max(1.0, min(100.0, float(player.get(pct_col, 50.0) or 50.0)))
-            raw_val = float(player.get(raw_col, 0.0) or 0.0)
+            raw_pct = player.get(pct_col, 50.0)
+            pct_val = max(1.0, min(100.0, 50.0 if pd.isna(raw_pct) else float(raw_pct)))
+            raw_metric = player.get(raw_col, 0.0)
+            raw_val = 0.0 if pd.isna(raw_metric) else float(raw_metric)
             formatted_raw = fmt.format(raw_val)
 
             g_radii.append(pct_val)
             g_hover.append(
                 f"<b>{m_label}</b> ({dom_name})<br>"
                 f"Percentile Rank: <b>{pct_val:.1f}th %tile</b><br>"
-                f"Season Rate: <b>{formatted_raw}</b><extra></extra>"
+                f"Value: <b>{formatted_raw}</b><extra></extra>"
             )
             current_idx += 1
 
@@ -233,8 +223,8 @@ def build_pizza_chart(player, height=400, theme="dark"):
                 width=[26.5] * len(g_radii),
                 marker_color=group["color"],
                 marker_line_color=wedge_border,
-                marker_line_width=1.5,
-                opacity=0.88,
+                marker_line_width=1.4,
+                opacity=0.90,
                 name=dom_name,
                 hovertext=g_hover,
                 hoverinfo="text",
@@ -245,6 +235,7 @@ def build_pizza_chart(player, height=400, theme="dark"):
     fig.update_layout(
         autosize=True,
         polar=dict(
+            hole=0.14,
             bgcolor="rgba(0, 0, 0, 0)",
             radialaxis=dict(
                 visible=True,
@@ -275,17 +266,16 @@ def build_pizza_chart(player, height=400, theme="dark"):
             x=0.5,
             font=dict(color=text_color, size=10.5),
         ),
-        margin=dict(l=68, r=68, t=36, b=72),
+        margin=dict(l=72, r=72, t=44, b=84),
     )
     return fig
 
 
-def build_comparison_bars(players, height=380, theme="dark"):
+def build_comparison_bars(players, height=390, theme="dark"):
     """
-    Builds a grouped bar chart comparing multiple players across the 7 attributes.
+    Builds a grouped horizontal/vertical percentile comparison bar chart with peer and elite threshold guides.
     """
     tokens = _get_chart_theme_tokens(theme)
-    is_light = tokens["is_light"]
     text_color = tokens["text_color"]
     muted_color = tokens["muted_color"]
     grid_color = tokens["grid_color"]
@@ -295,7 +285,10 @@ def build_comparison_bars(players, height=380, theme="dark"):
 
     for i, p in enumerate(players):
         color = PLAYER_COMPARE_COLORS[i % len(PLAYER_COMPARE_COLORS)]
-        values = [float(p[ATTRIBUTE_COLUMNS[c]]) for c in categories]
+        values = [
+            50.0 if pd.isna(p.get(ATTRIBUTE_COLUMNS[c])) else float(p.get(ATTRIBUTE_COLUMNS[c]))
+            for c in categories
+        ]
         player_label = p.get("Player_Unique", p.get("Player", f"Player {i+1}"))
 
         fig.add_trace(
@@ -303,44 +296,54 @@ def build_comparison_bars(players, height=380, theme="dark"):
                 x=categories,
                 y=values,
                 name=player_label,
-                marker_color=color,
-                text=[f"{v:.1f}" for v in values],
+                marker=dict(color=color, opacity=0.92),
+                text=[f"{v:.0f}" for v in values],
                 textposition="outside",
+                textfont=dict(color=muted_color, size=10),
                 cliponaxis=False,
-                hovertemplate=f"<b>{player_label}</b><br>%{{x}}: <b>%{{y:.1f}}</b><extra></extra>",
+                hovertemplate=f"<b>{player_label}</b><br>%{{x}}: <b>%{{y:.1f}}th pct</b><extra></extra>",
             )
         )
 
     fig = style_figure(fig, height=height, theme=theme)
+    fig.add_hline(y=50, line_dash="dot", line_color=tokens["subtle_color"], line_width=1, opacity=0.65)
+    fig.add_hline(y=90, line_dash="dash", line_color=tokens["pin_accent"], line_width=1, opacity=0.55)
+
     fig.update_layout(
+        autosize=True,
         barmode="group",
+        bargap=0.22,
+        bargroupgap=0.08,
         yaxis=dict(
-            range=[0, 110],
+            range=[0, 112],
+            dtick=25,
             title=dict(text="Percentile Score", font=dict(color=muted_color, size=11)),
             gridcolor=grid_color,
-            tickfont=dict(color=muted_color),
+            tickfont=dict(color=muted_color, size=10),
         ),
         xaxis=dict(
-            gridcolor=grid_color,
-            tickfont=dict(color=text_color, size=11),
+            gridcolor="rgba(0,0,0,0)",
+            tickfont=dict(color=text_color, size=10.5),
         ),
         legend=dict(
             orientation="h",
-            yanchor="bottom",
-            y=-0.25,
+            yanchor="top",
+            y=-0.16,
             xanchor="center",
             x=0.5,
-            font=dict(color=text_color, size=11),
+            font=dict(color=text_color, size=10.5),
         ),
-        margin=dict(l=40, r=25, t=30, b=55),
+        margin=dict(l=46, r=20, t=28, b=72),
     )
     return fig
 
 
-def build_pca_cluster_scatter(df, pos="FW", selected_cluster="ALL", highlight_player=None, height=480, theme="dark"):
+def build_pca_cluster_scatter(
+    df, pos="FW", selected_cluster="ALL", highlight_player=None, height=460, theme="dark", show_legend=True
+):
     """
-    Builds an interactive 2D PCA scatter plot colored by Playing Style clusters.
-    Optionally highlights coordinates for a specific targeted player.
+    Builds an interactive 2D PCA scatter plot colored by Playing Style clusters with clean unclipped legend
+    and objective PC1/PC2 variance axes.
     """
     tokens = _get_chart_theme_tokens(theme)
     is_light = tokens["is_light"]
@@ -354,8 +357,6 @@ def build_pca_cluster_scatter(df, pos="FW", selected_cluster="ALL", highlight_pl
     card_bg = tokens["card_bg"]
 
     pos_df = df[df["Pos"] == pos].copy()
-
-    # Create hover text
     pos_df["Hover_Text"] = pos_df.apply(
         lambda r: (
             f"<b>{r['Player']}</b> ({r['Squad']})<br>"
@@ -367,7 +368,6 @@ def build_pca_cluster_scatter(df, pos="FW", selected_cluster="ALL", highlight_pl
     )
 
     fig = go.Figure()
-
     clusters = sorted(pos_df["PlayingStyle_Cluster"].unique())
 
     for c in clusters:
@@ -376,8 +376,8 @@ def build_pca_cluster_scatter(df, pos="FW", selected_cluster="ALL", highlight_pl
         style_name = cluster_df["PlayingStyle_Name"].iloc[0] if not cluster_df.empty else f"Cluster {c}"
 
         is_dimmed = selected_cluster != "ALL" and str(selected_cluster) != str(c)
-        opacity = 0.15 if is_dimmed else 0.85
-        size = 6 if is_dimmed else 9
+        opacity = 0.14 if is_dimmed else 0.86
+        size = 6.5 if is_dimmed else 9.5
 
         fig.add_trace(
             go.Scatter(
@@ -389,19 +389,17 @@ def build_pca_cluster_scatter(df, pos="FW", selected_cluster="ALL", highlight_pl
                     color=color,
                     size=size,
                     opacity=opacity,
-                    line=dict(color="#FFFFFF" if is_light else "#101827", width=0.5),
+                    line=dict(color="#FFFFFF" if is_light else "#101310", width=0.7),
                 ),
                 text=cluster_df["Hover_Text"],
                 hoverinfo="text",
             )
         )
 
-    # Optional Highlight Pin for Target Candidate
     if highlight_player and str(highlight_player).strip() != "" and highlight_player != "NONE":
         p_matches = pos_df[pos_df["Player"] == highlight_player]
         if not p_matches.empty:
             p_row = p_matches.iloc[0]
-            # Outer glowing halo
             fig.add_trace(
                 go.Scatter(
                     x=[p_row["PC1"]],
@@ -418,25 +416,24 @@ def build_pca_cluster_scatter(df, pos="FW", selected_cluster="ALL", highlight_pl
                     showlegend=False,
                 )
             )
-            # Sharp diamond pin
             fig.add_trace(
                 go.Scatter(
                     x=[p_row["PC1"]],
                     y=[p_row["PC2"]],
                     mode="markers+text",
-                    name=f"📍 {p_row['Player']}",
+                    name=f"Locator: {p_row['Player']}",
                     marker=dict(
                         symbol="diamond",
                         color=pin_fill,
-                        size=14,
+                        size=13,
                         line=dict(color=pin_accent, width=2.5),
                     ),
                     text=[f"  <b>{p_row['Player']}</b>"],
                     textposition="top right",
-                    textfont=dict(color=text_color, size=12, family="'Twemoji Country Flags', Inter, sans-serif"),
+                    textfont=dict(color=text_color, size=11.5, family="'Twemoji Country Flags', Inter, sans-serif"),
                     hoverinfo="text",
                     hovertext=(
-                        f"<b>📍 LOCATED CANDIDATE: {p_row['Player']}</b><br>"
+                        f"<b>LOCATED CANDIDATE: {p_row['Player']}</b><br>"
                         f"Squad: {p_row['Squad']} • Pos: {p_row['Pos']} ({p_row.get('SubRole', 'N/A')})<br>"
                         f"Style Archetype: <b>{p_row.get('PlayingStyle_Name', 'Cluster')}</b><br>"
                         f"Coordinates: PC1={p_row['PC1']:.2f}, PC2={p_row['PC2']:.2f}"
@@ -444,74 +441,80 @@ def build_pca_cluster_scatter(df, pos="FW", selected_cluster="ALL", highlight_pl
                     showlegend=True,
                 )
             )
-            # Directional callout annotation
             fig.add_annotation(
                 x=p_row["PC1"],
                 y=p_row["PC2"],
-                text=f"📍 <b>{p_row['Player']}</b>",
+                text=f"<b>{p_row['Player']}</b>",
                 showarrow=True,
                 arrowhead=2,
                 arrowsize=1.0,
                 arrowwidth=2,
                 arrowcolor=pin_accent,
-                ax=35,
-                ay=-35,
+                ax=34,
+                ay=-34,
                 font=dict(color=text_color, size=11, family="'Twemoji Country Flags', Inter, sans-serif"),
                 bgcolor=card_bg,
                 bordercolor=pin_accent,
                 borderwidth=1.5,
-                borderpad=4,
-                opacity=0.95,
+                borderpad=5,
+                opacity=0.96,
             )
 
     fig = style_figure(fig, height=height, theme=theme)
+    fig.add_vline(x=0, line_dash="dot", line_color=zeroline_color, line_width=1)
+    fig.add_hline(y=0, line_dash="dot", line_color=zeroline_color, line_width=1)
+
     fig.update_layout(
+        autosize=True,
         title=dict(
             text=f"2D PCA Projection — {pos} Tactical Clusters",
-            font=dict(color=text_color, size=15),
+            x=0,
+            xref="container",
+            font=dict(color=text_color, size=14),
             subtitle=dict(
-                text="Mathematical dimensionality reduction preserving multi-dimensional distance. Clusters reflect observed feature distributions.",
-                font=dict(color=muted_color, size=11),
+                text="Dimensionality reduction preserving multi-dimensional attribute distance across observed cohort distributions.",
+                font=dict(color=muted_color, size=10.5),
             ),
         ),
         xaxis=dict(
-            title=dict(text="Principal Component 1 (PC1) — Primary Variance Axis", font=dict(color=muted_color, size=11)),
+            title=dict(text="Principal Component 1 (PC1)", font=dict(color=muted_color, size=10.5)),
             gridcolor=grid_color,
-            zerolinecolor=zeroline_color,
-            tickfont=dict(color=muted_color),
+            zeroline=False,
+            tickfont=dict(color=muted_color, size=10),
         ),
         yaxis=dict(
-            title=dict(text="Principal Component 2 (PC2) — Secondary Variance Axis", font=dict(color=muted_color, size=11)),
+            title=dict(text="Principal Component 2 (PC2)", font=dict(color=muted_color, size=10.5)),
             gridcolor=grid_color,
-            zerolinecolor=zeroline_color,
-            tickfont=dict(color=muted_color),
+            zeroline=False,
+            tickfont=dict(color=muted_color, size=10),
         ),
+        showlegend=show_legend,
         legend=dict(
             orientation="h",
-            yanchor="bottom",
-            y=-0.28,
+            yanchor="top",
+            y=-0.16,
             xanchor="center",
             x=0.5,
-            font=dict(color=text_color, size=11),
+            font=dict(color=text_color, size=10.5),
         ),
-        margin=dict(l=40, r=25, t=55, b=65),
+        margin=dict(l=52, r=24, t=58, b=96 if show_legend else 48),
     )
     return fig
 
 
-def build_cluster_dna_radar(cluster_summary_df, pos="FW", height=420, theme="dark"):
+def build_cluster_dna_radar(cluster_summary_df, pos="FW", height=460, theme="dark", show_legend=True):
     """
-    Builds an overlaid radar chart comparing the 4 tactical cluster profiles for a position.
+    Builds an overlaid radar chart comparing the 4 tactical cluster mean footprints
+    with rotated radial ticks and non-clipping legend geometry.
     """
     tokens = _get_chart_theme_tokens(theme)
-    is_light = tokens["is_light"]
     text_color = tokens["text_color"]
     muted_color = tokens["muted_color"]
     grid_color = tokens["grid_color"]
+    line_color = tokens["line_color"]
 
     categories = list(ATTRIBUTE_COLUMNS.keys())
     categories_closed = categories + [categories[0]]
-
     sub_summary = cluster_summary_df[cluster_summary_df["Pos"] == pos].sort_values("PlayingStyle_Cluster")
 
     fig = go.Figure()
@@ -526,7 +529,7 @@ def build_cluster_dna_radar(cluster_summary_df, pos="FW", height=420, theme="dar
         "Aerial": "Aerial",
     }
 
-    for idx, row in sub_summary.iterrows():
+    for _, row in sub_summary.iterrows():
         c_id = int(row["PlayingStyle_Cluster"])
         color = CLUSTER_COLORS[c_id % len(CLUSTER_COLORS)]
         name = row["Cluster_Name"]
@@ -538,38 +541,48 @@ def build_cluster_dna_radar(cluster_summary_df, pos="FW", height=420, theme="dar
             go.Scatterpolar(
                 r=values_closed,
                 theta=categories_closed,
+                mode="lines+markers",
                 fill="toself",
                 name=name,
-                line=dict(color=color, width=2),
-                fillcolor=f"rgba({int(color[1:3], 16)}, {int(color[3:5], 16)}, {int(color[5:7], 16)}, 0.12)",
+                line=dict(color=color, width=2.2),
+                marker=dict(color=color, size=4.5),
+                fillcolor=f"rgba({int(color[1:3], 16)}, {int(color[3:5], 16)}, {int(color[5:7], 16)}, 0.10)",
                 hovertemplate=f"<b>{name}</b><br>%{{theta}}: <b>%{{r:.1f}}</b><extra></extra>",
             )
         )
 
     fig = style_figure(fig, height=height, theme=theme)
     fig.update_layout(
+        autosize=True,
         polar=dict(
             bgcolor="rgba(0, 0, 0, 0)",
             radialaxis=dict(
                 visible=True,
                 range=[0, 100],
                 dtick=25,
+                angle=75,
+                tickangle=0,
                 tickfont=dict(color=muted_color, size=9),
                 gridcolor=grid_color,
+                linecolor=line_color,
             ),
             angularaxis=dict(
-                tickfont=dict(color=text_color, size=11),
+                tickfont=dict(color=text_color, size=10.5, weight=600),
                 gridcolor=grid_color,
+                linecolor=line_color,
+                rotation=90,
+                direction="clockwise",
             ),
         ),
+        showlegend=show_legend,
         legend=dict(
             orientation="h",
-            yanchor="bottom",
-            y=-0.25,
+            yanchor="top",
+            y=-0.16,
             xanchor="center",
             x=0.5,
-            font=dict(color=text_color, size=11),
+            font=dict(color=text_color, size=10),
         ),
-        margin=dict(l=40, r=40, t=30, b=55),
+        margin=dict(l=84, r=84, t=42, b=96 if show_legend else 46),
     )
     return fig

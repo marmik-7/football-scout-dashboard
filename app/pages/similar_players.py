@@ -1,271 +1,316 @@
+"""
+TOUCHLINE — Similar Players (/similar-players)
+7-dimensional cosine similarity discovery with benchmark <-> top-match pairing,
+plain-English similarity drivers, expandable tactical differences, and ranked candidates.
+"""
 import dash
-from dash import html, dcc, Input, Output, callback
+from dash import html, dcc, callback, Input, Output, State
 import dash_mantine_components as dmc
-import plotly.graph_objects as go
-import pandas as pd
+from urllib.parse import quote, unquote
 
 from app.utils.data_loader import (
     load_data,
-    get_player_by_name,
     get_all_player_names,
-    get_unique_squads,
+    get_player_by_name,
     get_unique_competitions,
+    get_unique_squads,
     get_unique_subroles,
+    clean_competition_name,
+    format_nation_flag,
 )
+from app.utils.similarity import find_similar_players, explain_similarity, summarize_match_pair
+from app.utils.charts import build_radar_chart
 from app.utils.styling import (
-    PANEL,
+    ELEVATED,
     BORDER,
+    ACCENT,
     TEXT,
     MUTED,
-    ACCENT,
-    POSITION_COLORS,
     ATTRIBUTE_COLUMNS,
     create_page_header,
-    create_section_card,
-    get_percentile_tier,
+    create_empty_state,
+    render_candidate_cell,
+    render_dossier_action_link,
+    position_badge,
 )
-from app.utils.similarity import find_similar_players, explain_similarity
-from app.utils.metric_definitions import get_sample_size_badge, SAMPLE_SIZE_THRESHOLD
-from app.utils.charts import build_radar_chart
 from app.utils.player_portraits import render_player_portrait
+from app.utils.metric_definitions import get_sample_size_badge
 
 dash.register_page(__name__, path="/similar-players", name="Similar Players", order=5)
 
-df = load_data()
-all_player_names = get_all_player_names()
-unique_squads = get_unique_squads()
-unique_competitions = get_unique_competitions()
-unique_subroles = get_unique_subroles()
+DEFAULT_PLAYER = "Trent Alexander-Arnold"
 
-DEFAULT_PLAYER = "Trent Alexander-Arnold" if "Trent Alexander-Arnold" in all_player_names else all_player_names[0]
+
+def _similarity_tier(sim_pct: float) -> tuple[str, str]:
+    """Return tier label and TOUCHLINE hex token for cosine similarity percentage."""
+    if sim_pct >= 93.0:
+        return "Direct Twin", "#B8F34A"
+    if sim_pct >= 86.0:
+        return "Strong Match", "#6CD4A0"
+    if sim_pct >= 78.0:
+        return "Partial Match", "#969D94"
+    return "Partial Match", "#D9A441"
 
 
 def layout(player=None, **kwargs):
-    initial_player = player if player and get_player_by_name(player) is not None else DEFAULT_PLAYER
+    df = load_data()
+    all_player_names = get_all_player_names()
+    decoded_player = unquote(str(player)) if player else None
+    if decoded_player and decoded_player in all_player_names:
+        default_ref = decoded_player
+    elif DEFAULT_PLAYER in all_player_names:
+        default_ref = DEFAULT_PLAYER
+    else:
+        default_ref = all_player_names[0] if all_player_names else None
+    unique_subroles = get_unique_subroles()
+    unique_competitions = get_unique_competitions()
+    unique_squads = get_unique_squads()
 
     return dmc.Container(
         [
             create_page_header(
-                title="Statistical Twins",
-                subtitle="Recruitment target discovery and succession modeling. Pinpoint closest statistical matches using 7D cosine similarity.",
-                badge_text="SIMILARITY ENGINE",
+                eyebrow="ANALYZE // STATISTICAL PROFILE MATCHING",
+                title="Similar Players",
+                subtitle="Locate statistically comparable players across the Big 5 leagues weighted across seven role dimensions.",
+                badge_text="7D COSINE ENGINE",
             ),
 
-            # FILTER AND CONFIG PANEL (LAYER 1 + LAYER 2 PROGRESSIVE DISCLOSURE)
-            create_section_card(
-                dmc.Box([
-                    # Row 1: Primary Query Controls (Immediate)
+            # CONTROL BAR
+            dmc.Box(
+                [
                     dmc.Grid(
                         [
                             dmc.GridCol(
                                 dmc.Select(
                                     id="similar-ref-player",
-                                    label="Reference Benchmark Player",
-                                    placeholder="Choose reference player...",
-                                    data=[{"label": name, "value": name} for name in all_player_names],
-                                    value=initial_player,
+                                    label="Reference Player",
+                                    placeholder="Search benchmark player...",
+                                    data=[{"label": p, "value": p} for p in all_player_names],
+                                    value=default_ref,
                                     searchable=True,
                                     allowDeselect=False,
-                                    leftSection=html.Img(
-                                        src="/assets/search.svg",
-                                        alt="Search",
-                                        style={"width": "14px", "height": "14px", "display": "block", "opacity": 0.85},
-                                    ),
-                                    leftSectionPointerEvents="none",
                                     className="scout-search-input",
                                 ),
-                                span={"base": 12, "sm": 6, "md": 5},
+                                span={"base": 12, "sm": 6, "md": 4, "lg": 4},
                             ),
                             dmc.GridCol(
                                 dmc.Select(
                                     id="similar-pos-filter",
-                                    label="Position Scope",
+                                    label="Cohort Scope",
                                     data=[
-                                        {"label": "Same Position Group", "value": "SAME"},
-                                        {"label": "All Positions (Cross-Position)", "value": "ALL"},
-                                        {"label": "Defenders Only (DF)", "value": "DF"},
-                                        {"label": "Midfielders Only (MF)", "value": "MF"},
-                                        {"label": "Forwards Only (FW)", "value": "FW"},
+                                        {"label": "Same Position Cohort", "value": "SAME"},
+                                        {"label": "Forwards (FW)", "value": "FW"},
+                                        {"label": "Midfielders (MF)", "value": "MF"},
+                                        {"label": "Defenders (DF)", "value": "DF"},
+                                        {"label": "All Positions (Cross-Pos)", "value": "ALL"},
                                     ],
                                     value="SAME",
                                     allowDeselect=False,
                                 ),
-                                span={"base": 12, "sm": 6, "md": 3.5},
+                                span={"base": 12, "sm": 6, "md": 4, "lg": 3},
                             ),
                             dmc.GridCol(
                                 dmc.Select(
                                     id="similar-age-filter",
-                                    label="Succession Cap",
+                                    label="Max Age",
                                     data=[
-                                        {"label": "Any Age", "value": "ALL"},
-                                        {"label": "U-21 Only (≤21)", "value": "21"},
-                                        {"label": "U-23 Only (≤23)", "value": "23"},
-                                        {"label": "Peak / Young (≤26)", "value": "26"},
+                                        {"label": "No Limit", "value": "ALL"},
+                                        {"label": "U21 (≤ 21)", "value": "21"},
+                                        {"label": "U23 (≤ 23)", "value": "23"},
+                                        {"label": "U25 (≤ 25)", "value": "25"},
+                                        {"label": "U28 (≤ 28)", "value": "28"},
                                     ],
                                     value="ALL",
                                     allowDeselect=False,
                                 ),
-                                span={"base": 12, "sm": 6, "md": 3.5},
+                                span={"base": 7, "sm": 6, "md": 2, "lg": 3},
+                            ),
+                            dmc.GridCol(
+                                dmc.Button(
+                                    "More Filters",
+                                    id="similar-filter-drawer-btn",
+                                    variant="default",
+                                    size="xs",
+                                    fullWidth=True,
+                                    style={
+                                        "borderColor": BORDER,
+                                        "backgroundColor": ELEVATED,
+                                        "color": TEXT,
+                                        "height": "36px",
+                                    },
+                                ),
+                                span={"base": 5, "sm": 6, "md": 2, "lg": 2},
                             ),
                         ],
                         gap="sm",
+                        align="flex-end",
                     ),
-
-                    # Layer 2: Progressive Disclosure for Secondary Filters
-                    dmc.Accordion(
-                        value="advanced",
-                        children=[
-                            dmc.AccordionItem(
-                                [
-                                    dmc.AccordionControl(
-                                        dmc.Group(
-                                            [
-                                                dmc.Group(
-                                                    [
-                                                        dmc.Text("ADVANCED SCOPE & CANDIDATE FILTERS", size="11px", fw=700, c="var(--scout-text-primary)", style={"letterSpacing": "0.6px"}),
-                                                        dmc.Badge("4 FILTERS", size="xs", variant="light", color="teal"),
-                                                    ],
-                                                    gap="xs",
-                                                ),
-                                                dmc.Text("Sub-Role, League Scope, Club Screening & Results Depth", size="xs", c="var(--scout-text-muted)"),
-                                            ],
-                                            justify="space-between",
-                                            w="100%",
-                                        )
+                    dmc.Collapse(
+                        id="similar-advanced-collapse",
+                        opened=False,
+                        children=dmc.Grid(
+                            [
+                                dmc.GridCol(
+                                    dmc.Select(
+                                        id="similar-subrole-filter",
+                                        label="Tactical Sub-Role",
+                                        data=[{"label": "All Sub-Roles", "value": "ALL"}]
+                                        + [{"label": s, "value": s} for s in unique_subroles],
+                                        value="ALL",
+                                        allowDeselect=False,
                                     ),
-                                    dmc.AccordionPanel(
-                                        dmc.Box([
-                                            dmc.Divider(my="xs", color="var(--scout-border-subtle)"),
-                                            dmc.Grid(
-                                                [
-                                                    dmc.GridCol(
-                                                        dmc.Select(
-                                                            id="similar-subrole-filter",
-                                                            label="Tactical Sub-Role",
-                                                            data=[{"label": "All Sub-Roles", "value": "ALL"}] + [
-                                                                {"label": s, "value": s} for s in unique_subroles
-                                                            ],
-                                                            value="ALL",
-                                                            allowDeselect=False,
-                                                        ),
-                                                        span={"base": 12, "sm": 6, "md": 3},
-                                                    ),
-                                                    dmc.GridCol(
-                                                        dmc.Select(
-                                                            id="similar-comp-filter",
-                                                            label="Target League",
-                                                            data=[{"label": "All 5 Leagues", "value": "ALL"}] + [
-                                                                {"label": c, "value": c} for c in unique_competitions
-                                                            ],
-                                                            value="ALL",
-                                                            allowDeselect=False,
-                                                        ),
-                                                        span={"base": 12, "sm": 6, "md": 3},
-                                                    ),
-                                                    dmc.GridCol(
-                                                        dmc.Select(
-                                                            id="similar-club-filter",
-                                                            label="Candidate Club",
-                                                            data=[{"label": "All Clubs", "value": "ALL"}] + [
-                                                                {"label": s, "value": s} for s in unique_squads
-                                                            ],
-                                                            value="ALL",
-                                                            searchable=True,
-                                                            allowDeselect=False,
-                                                        ),
-                                                        span={"base": 12, "sm": 6, "md": 3.5},
-                                                    ),
-                                                    dmc.GridCol(
-                                                        dmc.Select(
-                                                            id="similar-top-n",
-                                                            label="Results Depth",
-                                                            data=[
-                                                                {"label": "Top 5 Candidates", "value": 5},
-                                                                {"label": "Top 10 Candidates", "value": 10},
-                                                                {"label": "Top 15 Candidates", "value": 15},
-                                                                {"label": "Top 20 Candidates", "value": 20},
-                                                            ],
-                                                            value=10,
-                                                            allowDeselect=False,
-                                                        ),
-                                                        span={"base": 12, "sm": 6, "md": 2.5},
-                                                    ),
-                                                ],
-                                                gap="sm",
-                                            ),
-                                        ])
+                                    span={"base": 12, "sm": 6, "md": 3},
+                                ),
+                                dmc.GridCol(
+                                    dmc.Select(
+                                        id="similar-comp-filter",
+                                        label="Target League",
+                                        data=[{"label": "All 5 Leagues", "value": "ALL"}]
+                                        + [{"label": c, "value": c} for c in unique_competitions],
+                                        value="ALL",
+                                        allowDeselect=False,
                                     ),
-                                ],
-                                value="advanced",
-                            )
-                        ],
-                    ),
-                ]),
-                title="Similarity Query Parameters",
-                subtitle="Configure the target reference benchmark and candidate filtering criteria",
-                extra_header=dmc.Badge("7D COSINE BENCHMARK", color="teal", variant="light", size="xs"),
-            ),
-
-            dmc.Space(h=16),
-
-            # REFERENCE PLAYER SUMMARY & BEST MATCH HIGHLIGHT
-            html.Div(id="similar-banner-container"),
-
-            dmc.Space(h=16),
-
-            # COMPARISON RADAR: REFERENCE VS #1 MATCH
-            dmc.Grid(
-                [
-                    dmc.GridCol(
-                        create_section_card(
-                            dcc.Graph(
-                                id="similar-radar-chart",
-                                config={"displayModeBar": False},
-                                responsive=True,
-                                style={"height": "380px", "width": "100%"},
-                            ),
-                            title="Reference vs Closest Match Radar",
-                            subtitle="Direct 7D fingerprint comparison between reference and top statistical twin",
+                                    span={"base": 12, "sm": 6, "md": 3},
+                                ),
+                                dmc.GridCol(
+                                    dmc.Select(
+                                        id="similar-club-filter",
+                                        label="Candidate Club",
+                                        data=[{"label": "All Clubs", "value": "ALL"}]
+                                        + [{"label": s, "value": s} for s in unique_squads],
+                                        value="ALL",
+                                        searchable=True,
+                                        allowDeselect=False,
+                                    ),
+                                    span={"base": 12, "sm": 6, "md": 3},
+                                ),
+                                dmc.GridCol(
+                                    dmc.Select(
+                                        id="similar-top-n",
+                                        label="Results Depth",
+                                        data=[
+                                            {"label": "Top 5 Candidates", "value": "5"},
+                                            {"label": "Top 10 Candidates", "value": "10"},
+                                            {"label": "Top 15 Candidates", "value": "15"},
+                                            {"label": "Top 20 Candidates", "value": "20"},
+                                        ],
+                                        value="10",
+                                        allowDeselect=False,
+                                    ),
+                                    span={"base": 12, "sm": 6, "md": 3},
+                                ),
+                            ],
+                            gap="sm",
+                            mt="sm",
+                            pt="sm",
+                            style={"borderTop": f"1px solid {BORDER}"},
                         ),
-                        span={"base": 12, "lg": 6},
-                    ),
-                    dmc.GridCol(
-                        create_section_card(
-                            html.Div(id="similar-methodology-container"),
-                            title="Similarity Intelligence & Scouting Methodology",
-                            subtitle="Algorithmic details and tactical interpretation of cosine similarity",
-                        ),
-                        span={"base": 12, "lg": 6},
                     ),
                 ],
-                gap="md",
+                className="tl-card",
+                p="md",
+                mb="lg",
             ),
 
-            dmc.Space(h=16),
+            # VIEW MODE + MAIN WORKSPACE (lg=4 sticky anchor | lg=8 visual + ranked table)
+            dmc.Group(
+                [
+                    dmc.Text(
+                        f"Evaluating similarity across {len(df):,} qualified Big 5 outfielders",
+                        size="xs",
+                        c=MUTED,
+                    ),
+                    dmc.SegmentedControl(
+                        id="similar-view-mode",
+                        data=[
+                            {"label": "Discovery", "value": "scout"},
+                            {"label": "Methodology", "value": "analyst"},
+                        ],
+                        value="scout",
+                        size="xs",
+                        color="lime",
+                    ),
+                ],
+                justify="space-between",
+                align="center",
+                mb="md",
+            ),
 
-            # SIMILAR PLAYERS LEADERBOARD TABLE
-            create_section_card(
-                html.Div([
-                    dmc.Group([
-                        dmc.Text("CANDIDATE TABLE SCOPE", size="10px", fw=700, c="dimmed", style={"letterSpacing": "0.6px"}),
-                        dmc.SegmentedControl(
-                            id="similar-view-mode",
-                            data=[
-                                {"label": "Recruitment Matches (7 Col)", "value": "scout"},
-                                {"label": "7D Vector Scores Matrix (15 Col)", "value": "analyst"},
+            dmc.Grid(
+                [
+                    # LEFT BENCHMARK <-> #1 MATCH + SIMILARITY DRIVERS (7)
+                    dmc.GridCol(
+                        dmc.Stack(
+                            [
+                                html.Div(id="similar-banner-container"),
+                                html.Div(id="similar-methodology-container"),
                             ],
-                            value="scout",
-                            size="xs",
-                            color="teal",
-                            persistence=True,
-                            persistence_type="local",
-                            style={"fontWeight": 600},
+                            gap="md",
+                            style={"height": "100%"},
                         ),
-                    ], justify="space-between", align="center", mb="sm"),
-                    html.Div(id="similar-table-container", style={"overflowX": "auto"}),
-                ]),
-                title="Top Statistical Twins",
-                subtitle="Ranked candidate cohort with similarity indices, positional percentiles, and direct dossier navigation",
+                        span={"base": 12, "lg": 7},
+                    ),
+                    # RIGHT 7D RADAR OVERLAY (5)
+                    dmc.GridCol(
+                        dmc.Box(
+                            [
+                                dmc.Group(
+                                    [
+                                        dmc.Box([
+                                            dmc.Text("7-DIMENSIONAL SHAPE OVERLAY", size="10px", fw=700, c=ACCENT, style={"letterSpacing": "0.8px"}),
+                                            dmc.Text("Benchmark vs. Closest Statistical Match", size="sm", fw=600, c=TEXT),
+                                        ]),
+                                        dmc.Text("0–100 Scale", size="11px", c=MUTED),
+                                    ],
+                                    justify="space-between",
+                                    align="flex-end",
+                                    wrap="wrap",
+                                    gap="xs",
+                                    mb="xs",
+                                ),
+                                html.Div(
+                                    dcc.Graph(
+                                        id="similar-radar-chart",
+                                        config={"displayModeBar": False, "responsive": True},
+                                        responsive=True,
+                                        style={"height": "390px", "width": "100%"},
+                                    ),
+                                    className="scout-chart-container",
+                                ),
+                            ],
+                            className="tl-card",
+                            p="md",
+                            style={"height": "100%", "display": "flex", "flexDirection": "column", "justifyContent": "space-between"},
+                        ),
+                        span={"base": 12, "lg": 5},
+                    ),
+                ],
+                gap="lg",
+                align="stretch",
+                mb="lg",
+            ),
+
+            # FULL-WIDTH RANKED SIMILAR PLAYERS TABLE
+            dmc.Box(
+                [
+                    dmc.Group(
+                        [
+                            dmc.Box([
+                                dmc.Text("CANDIDATE RANKINGS", size="10px", fw=700, c=ACCENT, style={"letterSpacing": "0.8px"}),
+                                dmc.Text("Nearest Profiles by Cosine Fit", size="sm", fw=600, c=TEXT),
+                            ]),
+                            dmc.Text("Ranked by 7D statistical profile proximity, not definitive tactical suitability", size="11px", c=MUTED),
+                        ],
+                        justify="space-between",
+                        align="flex-end",
+                        wrap="wrap",
+                        gap="xs",
+                        mb="sm",
+                    ),
+                    html.Div(id="similar-table-container", className="scout-table-scroll"),
+                ],
+                className="tl-card",
+                p="md",
             ),
         ],
         fluid=True,
@@ -273,9 +318,312 @@ def layout(player=None, **kwargs):
     )
 
 
-# --------------------------------------------------
-# CALLBACK
-# --------------------------------------------------
+@callback(
+    Output("similar-advanced-collapse", "opened"),
+    Input("similar-filter-drawer-btn", "n_clicks"),
+    State("similar-advanced-collapse", "opened"),
+    prevent_initial_call=True,
+)
+def toggle_similar_filter_drawer(n_clicks, opened):
+    return not bool(opened)
+
+
+def _render_anchor_card(ref_player, best_match=None, best_sim_pct=None, sim_explanation=None):
+    """Build the bridged Reference Benchmark <-> #1 Match summary card."""
+    ref_name = ref_player.get("Player", "Unknown")
+    ref_unique = ref_player.get("Player_Unique", ref_name)
+    ref_club = ref_player.get("Squad", "")
+    ref_comp = clean_competition_name(ref_player.get("Comp", ""))
+    ref_pos = ref_player.get("Pos", "MF")
+    ref_subrole = ref_player.get("SubRole", "Specialist")
+    ref_age = int(ref_player.get("Age", 0))
+    ref_min = int(ref_player.get("Min", 0))
+    ref_flag = ref_player.get("Nation_Display", format_nation_flag(ref_player.get("Nation_Clean", "")))
+    ref_sample = get_sample_size_badge(ref_min)
+
+    ref_dims = sorted(
+        [(attr, float(ref_player.get(col, 50.0) or 50.0)) for attr, col in ATTRIBUTE_COLUMNS.items()],
+        key=lambda x: x[1],
+        reverse=True,
+    )
+    ref_snapshot = " · ".join(f"{a} {v:.0f}th" for a, v in ref_dims[:2])
+
+    ref_block = dmc.Box(
+        [
+            dmc.Box(
+                [
+                    dmc.Group(
+                        [
+                            dmc.Text("REFERENCE BENCHMARK", size="10px", fw=700, c=ACCENT, style={"letterSpacing": "0.8px"}),
+                            dmc.Group([*([ref_sample] if ref_sample else []), position_badge(ref_pos)], gap=6),
+                        ],
+                        justify="space-between",
+                        align="center",
+                        mb="xs",
+                    ),
+                    dmc.Group(
+                        [
+                            render_player_portrait(ref_unique, width=56, height=70, aspect="4:5", radius=6),
+                            dmc.Stack(
+                                [
+                                    dmc.Text(ref_name, size="md", fw=700, c=TEXT, lh=1.2),
+                                    dmc.Text(f"{ref_club} · {ref_comp}", size="xs", c=MUTED),
+                                    dmc.Text(f"{ref_subrole} · {ref_flag} Age {ref_age} · {ref_min:,}'", size="11px", c=MUTED),
+                                    dmc.Text(
+                                        f"Standout: {ref_snapshot}",
+                                        size="11px",
+                                        fw=600,
+                                        c=TEXT,
+                                        style={"fontVariantNumeric": "tabular-nums"},
+                                    ),
+                                ],
+                                gap=3,
+                                style={"flex": 1, "minWidth": 0},
+                            ),
+                        ],
+                        gap="sm",
+                        align="center",
+                        wrap="nowrap",
+                    ),
+                ]
+            ),
+            dmc.Group(
+                [
+                    render_dossier_action_link(f"/player-profile?player={quote(str(ref_unique))}", label="Open Dossier →"),
+                ],
+                mt="sm",
+            ),
+        ],
+        style={"height": "100%", "display": "flex", "flexDirection": "column", "justifyContent": "space-between"},
+    )
+
+    if best_match is None or best_sim_pct is None:
+        empty_match = dmc.Box(
+            dmc.Text(
+                "No candidate satisfies the active filters. Relax age, club, or sub-role limits to restore matches.",
+                size="xs",
+                c=MUTED,
+            ),
+            className="tl-similar-match-col",
+        )
+        return dmc.Box(
+            dmc.Grid(
+                [
+                    dmc.GridCol(ref_block, span={"base": 12, "sm": 6}),
+                    dmc.GridCol(empty_match, span={"base": 12, "sm": 6}),
+                ],
+                gap="md",
+                align="stretch",
+            ),
+            className="tl-card",
+            p="md",
+        )
+
+    m_name = best_match.get("Player", "Unknown")
+    m_unique = best_match.get("Player_Unique", m_name)
+    m_club = best_match.get("Squad", "")
+    m_comp = clean_competition_name(best_match.get("Comp", ""))
+    m_subrole = best_match.get("SubRole", "Specialist")
+    m_age = int(best_match.get("Age", 0))
+    m_min = int(best_match.get("Min", 0))
+    m_flag = best_match.get("Nation_Display", format_nation_flag(best_match.get("Nation_Clean", "")))
+    tier_label, tier_color = _similarity_tier(best_sim_pct)
+    m_sample = get_sample_size_badge(m_min)
+
+    top_shared = (sim_explanation or {}).get("shared_strengths", [])[:1]
+    top_diff = (sim_explanation or {}).get("key_differences", [])[:1]
+
+    match_block = dmc.Box(
+        [
+            dmc.Box(
+                [
+                    dmc.Group(
+                        [
+                            dmc.Text("#1 STATISTICAL MATCH", size="10px", fw=700, c=MUTED, style={"letterSpacing": "0.8px"}),
+                            dmc.Badge(
+                                f"{best_sim_pct:.1f}% · {tier_label}",
+                                size="xs",
+                                variant="light",
+                                style={"backgroundColor": "rgba(184, 243, 74, 0.12)", "color": tier_color, "border": f"1px solid {BORDER}"},
+                            ),
+                        ],
+                        justify="space-between",
+                        align="center",
+                        mb="xs",
+                    ),
+                    dmc.Group(
+                        [
+                            render_player_portrait(m_unique, width=56, height=70, aspect="4:5", radius=6),
+                            dmc.Stack(
+                                [
+                                    dmc.Text(m_name, size="md", fw=700, c=TEXT, lh=1.2),
+                                    dmc.Text(f"{m_club} · {m_comp}", size="xs", c=MUTED),
+                                    dmc.Group(
+                                        [
+                                            dmc.Text(f"{m_subrole} · {m_flag} Age {m_age} · {m_min:,}'", size="11px", c=MUTED),
+                                            *([m_sample] if m_sample else []),
+                                        ],
+                                        gap=6,
+                                    ),
+                                    *(
+                                        [
+                                            dmc.Text(
+                                                f"Shared: {top_shared[0]}" if top_shared else f"Diff: {top_diff[0]}",
+                                                size="11px",
+                                                c=TEXT,
+                                                lh=1.35,
+                                            )
+                                        ]
+                                        if (top_shared or top_diff)
+                                        else []
+                                    ),
+                                ],
+                                gap=3,
+                                style={"flex": 1, "minWidth": 0},
+                            ),
+                        ],
+                        gap="sm",
+                        align="center",
+                        wrap="nowrap",
+                    ),
+                ]
+            ),
+            dmc.Group(
+                [
+                    render_dossier_action_link(f"/player-profile?player={quote(str(m_unique))}", label="Inspect Match →"),
+                    render_dossier_action_link(
+                        f"/player-comparison?player1={quote(str(ref_unique))}&player2={quote(str(m_unique))}",
+                        label="Compare Pair →",
+                    ),
+                ],
+                gap="md",
+                mt="sm",
+            ),
+        ],
+        className="tl-similar-match-col",
+        style={"height": "100%", "display": "flex", "flexDirection": "column", "justifyContent": "space-between"},
+    )
+
+    return dmc.Box(
+        dmc.Grid(
+            [
+                dmc.GridCol(ref_block, span={"base": 12, "sm": 6}),
+                dmc.GridCol(match_block, span={"base": 12, "sm": 6}),
+            ],
+            gap="md",
+            align="stretch",
+        ),
+        className="tl-card",
+        p="md",
+    )
+
+
+def _render_drivers_and_notes(sim_explanation: dict, effective_mode: str):
+    """Render plain-English similarity drivers plus expandable tactical differences / analyst formula."""
+    if not sim_explanation:
+        return dmc.Box(
+            dmc.Text("Select an active benchmark and match to inspect similarity drivers.", size="xs", c=MUTED),
+            className="tl-card",
+            p="md",
+        )
+
+    shared_list = sim_explanation.get("shared_strengths", [])
+    diff_list = sim_explanation.get("key_differences", [])
+    pos_compat = sim_explanation.get("positional_compatibility", "")
+    succession = sim_explanation.get("succession_note", "")
+    disclaimer = sim_explanation.get("tactical_disclaimer", "")
+
+    shared_items = [
+        dmc.Group(
+            [
+                dmc.Box(style={"width": "6px", "height": "6px", "borderRadius": "50%", "backgroundColor": ACCENT, "flexShrink": 0, "marginTop": "6px"}),
+                dmc.Text(item, size="xs", c=TEXT, lh=1.45),
+            ],
+            gap="xs",
+            align="flex-start",
+            wrap="nowrap",
+        )
+        for item in shared_list
+    ]
+
+    diff_items = [
+        dmc.Group(
+            [
+                dmc.Box(style={"width": "6px", "height": "6px", "borderRadius": "50%", "backgroundColor": "#D9A441", "flexShrink": 0, "marginTop": "6px"}),
+                dmc.Text(item, size="xs", c=MUTED, lh=1.45),
+            ],
+            gap="xs",
+            align="flex-start",
+            wrap="nowrap",
+        )
+        for item in diff_list
+    ]
+
+    accordion_items = [
+        dmc.AccordionItem(
+            [
+                dmc.AccordionControl(
+                    dmc.Text("Key Tactical Differences & Succession", size="xs", fw=600, c=TEXT)
+                ),
+                dmc.AccordionPanel(
+                    dmc.Stack(
+                        [
+                            dmc.Text(f"Role Fit: {pos_compat}", size="xs", c=TEXT, fw=500),
+                            dmc.Text(f"Age Runway: {succession}", size="xs", c=MUTED),
+                            dmc.Divider(color=BORDER, my=4),
+                            dmc.Text("Primary Statistical Divergences", size="10px", fw=700, c=MUTED, style={"letterSpacing": "0.7px"}),
+                            *diff_items,
+                            dmc.Text(disclaimer, size="11px", c=MUTED, fs="italic", mt=4),
+                        ],
+                        gap="xs",
+                    )
+                ),
+            ],
+            value="differences",
+        )
+    ]
+
+    sections = [
+        dmc.Box(
+            [
+                dmc.Text("THE 3 DRIVERS OF SIMILARITY", size="10px", fw=700, c=ACCENT, style={"letterSpacing": "0.8px"}, mb=4),
+                dmc.Text("Strongest Shared Tactical Attributes", size="sm", fw=600, c=TEXT, mb="xs"),
+                dmc.Stack(shared_items, gap="xs"),
+            ]
+        ),
+        dmc.Accordion(
+            accordion_items,
+            variant="separated",
+            radius="sm",
+            styles={
+                "item": {"backgroundColor": ELEVATED, "borderColor": BORDER},
+                "control": {"padding": "8px 12px"},
+                "panel": {"padding": "0 12px 12px"},
+            },
+        ),
+    ]
+
+    if effective_mode == "analyst":
+        sections.append(
+            dmc.Box(
+                [
+                    dmc.Text("ANALYST METHODOLOGY & MATHEMATICAL FORMULATION", size="10px", fw=700, c=ACCENT, style={"letterSpacing": "0.8px"}, mb=4),
+                    dmc.Text(
+                        "Similarity is computed via L2-normalized cosine proximity across 7 z-scored positional-percentile dimensions "
+                        "(Finishing, Creativity, Passing, Progression, Defending, Ball Security, and Aerial). "
+                        "Same-position searches standardize within each unit cohort (DF, MF, FW); all-player scope standardizes across all 1,692 ≥600-minute outfielders.",
+                        size="xs",
+                        c=MUTED,
+                        lh=1.5,
+                    ),
+                ],
+                p="sm",
+                style={"backgroundColor": ELEVATED, "borderRadius": "6px", "border": f"1px solid {BORDER}"},
+            )
+        )
+
+    return dmc.Box(dmc.Stack(sections, gap="sm"), className="tl-card", p="md")
+
 
 @callback(
     Output("similar-banner-container", "children"),
@@ -292,358 +640,153 @@ def layout(player=None, **kwargs):
     Input("theme-store", "data"),
     Input("similar-view-mode", "value"),
 )
-def update_similar_players(ref_name, pos_filter, subrole_filter, club_filter, comp_filter, max_age, top_n, theme="dark", local_view_mode="scout", **kwargs):
+def update_similar_players(
+    ref_name,
+    pos_filter,
+    subrole_filter,
+    club_filter,
+    comp_filter,
+    max_age,
+    top_n,
+    theme="dark",
+    local_view_mode="scout",
+    **kwargs,
+):
     effective_mode = "analyst" if (local_view_mode == "analyst" or kwargs.get("scout_analyst_mode") == "analyst") else "scout"
     theme = theme or "dark"
+
     ref_player = get_player_by_name(ref_name)
     if ref_player is None:
         ref_player = get_player_by_name(DEFAULT_PLAYER)
+    if ref_player is None:
+        df_all = load_data()
+        ref_player = df_all.iloc[0]
 
-    top_n = int(top_n) if top_n else 10
+    parsed_max_age = None
+    if max_age not in (None, "", "ALL"):
+        try:
+            parsed_max_age = int(max_age)
+        except (TypeError, ValueError):
+            parsed_max_age = None
+
+    top_n_int = int(top_n) if top_n else 10
     sim_results = find_similar_players(
         ref_player["Player_Unique"],
         position_filter=pos_filter,
         club_filter=club_filter,
         comp_filter=comp_filter,
-        max_age=max_age,
+        max_age=parsed_max_age,
         subrole_filter=subrole_filter,
-        top_n=top_n,
+        top_n=top_n_int,
     )
 
-    # 1. Reference & Top Match Banner
-    ref_pos_color = "blue" if ref_player["Pos"] == "DF" else "emerald" if ref_player["Pos"] == "MF" else "orange"
-    ref_sample_badge = get_sample_size_badge(ref_player.get("Min", 0))
-
-    if not sim_results.empty:
-        best_match = sim_results.iloc[0]
-        match_pos_color = "blue" if best_match["Pos"] == "DF" else "emerald" if best_match["Pos"] == "MF" else "orange"
-        best_sim_pct = best_match["Similarity_Pct"]
-        match_sample_badge = get_sample_size_badge(best_match.get("Min", 0))
-        sim_explanation = explain_similarity(ref_player, best_match)
-
-        banner = dmc.Grid(
-            [
-                dmc.GridCol(
-                    dmc.Box(
-                        [
-                            dmc.Group([
-                                dmc.Text("REFERENCE BENCHMARK", size="10px", fw=700, c="dimmed", style={"letterSpacing": "0.8px"}),
-                                *([ref_sample_badge] if ref_sample_badge else []),
-                            ], justify="space-between", align="center"),
-                            dmc.Group([
-                                render_player_portrait(ref_player["Player_Unique"], size=44, radius=6),
-                                dmc.Box([
-                                    dmc.Title(ref_player["Player"], order=3, c="var(--scout-text-primary)", style={"fontSize": "18px"}),
-                                    dmc.Group(
-                                        [
-                                            dmc.Badge(ref_player["Pos"], color=ref_pos_color, variant="filled", size="xs"),
-                                            dmc.Badge(ref_player.get("SubRole", "Specialist"), color="cyan", variant="light", size="xs"),
-                                            dmc.Text(f"{ref_player.get('Nation_Display', ref_player['Nation_Clean'])} • {ref_player['Squad']} • {ref_player.get('Comp_Clean', 'Big 5')}", size="xs", c="dimmed"),
-                                            dmc.Text(f"Min: {ref_player['Min']:,}m", size="xs", c="dimmed", style={"fontVariantNumeric": "tabular-nums"}),
-                                        ],
-                                        gap="xs",
-                                        mt=4,
-                                        wrap="wrap",
-                                    ),
-                                ]),
-                            ], gap="sm", align="center", mt=6),
-                            dmc.Text(f"Tactical Style: {ref_player.get('PlayingStyle_Name', 'Specialist')}", size="xs", style={"color": ACCENT}, mt=6),
-                        ],
-                        style={
-                            "backgroundColor": "var(--scout-surface-secondary)",
-                            "border": f"1px solid {BORDER}",
-                            "borderLeft": f"3px solid {ACCENT}",
-                            "borderRadius": "4px",
-                            "padding": "12px 16px",
-                        },
-                    ),
-                    span={"base": 12, "md": 6},
-                ),
-                dmc.GridCol(
-                    dmc.Box(
-                        [
-                            dmc.Group([
-                                dmc.Group([
-                                    dmc.Text("#1 STATISTICAL TWIN", size="10px", fw=700, c="dimmed", style={"letterSpacing": "0.8px"}),
-                                    *([match_sample_badge] if match_sample_badge else []),
-                                ], gap="xs", align="center"),
-                                dmc.Badge(f"{best_sim_pct:.1f}% SIMILARITY", color="emerald", variant="light", size="sm"),
-                            ], justify="space-between"),
-                            dmc.Group([
-                                render_player_portrait(best_match["Player_Unique"], size=44, radius=6),
-                                dmc.Box([
-                                    dmc.Title(best_match["Player"], order=3, c="var(--scout-text-primary)", style={"fontSize": "18px"}),
-                                    dmc.Group(
-                                        [
-                                            dmc.Badge(best_match["Pos"], color=match_pos_color, variant="light", size="xs"),
-                                            dmc.Badge(best_match.get("SubRole", "Specialist"), color="cyan", variant="light", size="xs"),
-                                            dmc.Badge(sim_explanation.get("positional_compat_level", "Direct"), color="teal" if sim_explanation.get("positional_compat_level") == "Direct" else "orange", variant="outline", size="xs"),
-                                            dmc.Text(f"{best_match.get('Nation_Display', best_match['Nation_Clean'])} • {best_match['Squad']} • {best_match.get('Comp_Clean', 'Big 5')}", size="xs", c="dimmed"),
-                                            dmc.Text(f"Min: {best_match['Min']:,}m", size="xs", c="dimmed", style={"fontVariantNumeric": "tabular-nums"}),
-                                        ],
-                                        gap="xs",
-                                        mt=4,
-                                        wrap="wrap",
-                                    ),
-                                ]),
-                            ], gap="sm", align="center", mt=6),
-                            dmc.Text(f"Succession Horizon: {sim_explanation.get('succession_note', '')}", size="xs", c="cyan", mt=6),
-                        ],
-                        style={
-                            "backgroundColor": "var(--scout-surface-secondary)",
-                            "border": f"1px solid {BORDER}",
-                            "borderLeft": "3px solid var(--scout-accent-light, #38BDF8)",
-                            "borderRadius": "4px",
-                            "padding": "12px 16px",
-                        },
-                    ),
-                    span={"base": 12, "md": 6},
-                ),
-            ],
-            gap="md",
-        )
-    else:
-        banner = dmc.Alert(
-            "No matching candidates found for the specified position and club filters.",
-            title="Empty Results",
-            color="yellow",
-            variant="light",
-            radius="sm",
-        )
-        sim_explanation = {}
-
-    # 2. Radar Chart (Reference vs Top Match)
-    if not sim_results.empty:
-        compare_players = [ref_player, sim_results.iloc[0]]
-        radar_fig = build_radar_chart(players=compare_players, height=370, theme=theme)
-    else:
-        radar_fig = build_radar_chart(players=[ref_player], height=370, theme=theme)
-
-    # 3. Methodology & Explainable Drivers of Similarity
-    shared_items = [
-        html.Li(dmc.Text(s, size="xs", c="var(--scout-text-secondary)", style={"lineHeight": 1.4}), style={"marginBottom": "3px"})
-        for s in sim_explanation.get("shared_strengths", [])
-    ]
-    diff_items = [
-        html.Li(dmc.Text(d, size="xs", c="var(--scout-text-secondary)", style={"lineHeight": 1.4}), style={"marginBottom": "3px"})
-        for d in sim_explanation.get("key_differences", [])
-    ]
-
-    methodology_children = [
-        # Prominent Tactical Disclaimer
-        dmc.Alert(
-            "NOTICE: Statistical similarity models numerical volume across match events, not tactical interchangeability. Video scouting and physical screening required prior to recruitment decisions.",
-            color="teal",
-            variant="light",
-            radius="sm",
-            style={"fontSize": "11px", "padding": "8px 12px", "marginBottom": "12px"},
-        ),
-
-        dmc.Text("THE 3 DRIVERS OF SIMILARITY (#1 CANDIDATE)", size="10px", fw=800, c="teal", style={"letterSpacing": "0.8px"}, mb=6),
-
-        # Driver 1: Shared Core Strengths
-        dmc.Text("Strongest Shared Tactical Attributes:", size="10.5px", fw=700, c="#10B981", mt=4),
-        html.Ul(shared_items, style={"paddingLeft": "16px", "margin": "4px 0"}),
-
-        # Driver 2: Key Differences
-        dmc.Text("Key Tactical Differences & Variance:", size="10.5px", fw=700, c="#F59E0B", mt=6),
-        html.Ul(diff_items, style={"paddingLeft": "16px", "margin": "4px 0"}),
-
-        # Driver 3: Succession & Role Suitability
-        dmc.Text("Succession & Positional Compatibility:", size="10.5px", fw=700, c="#38BDF8", mt=6),
-        dmc.Text(
-            f"Role Relationship: {sim_explanation.get('positional_compatibility', 'N/A')}. {sim_explanation.get('succession_note', '')}",
-            size="xs",
-            c="var(--scout-text-secondary)",
-            mt=2,
-        ),
-    ]
-
-    if effective_mode == "analyst":
-        methodology_children.extend([
-            dmc.Divider(my="xs", color=BORDER),
-            dmc.Text("ANALYST METHODOLOGY & MATHEMATICAL FORMULATION", size="10px", fw=700, c="dimmed", style={"letterSpacing": "0.6px"}, mb=4),
-            dmc.Text(
-                "Cosine similarity calculated over 7 position-standardized Z-score vectors (Finishing, Creativity, Passing, Progression, Defending pAdj, Ball Security, Aerial). "
-                "Feature scaling applies StandardScaler(with_mean=True, with_std=True) within position cohorts.",
-                size="10px",
-                c="var(--scout-text-muted)",
-                style={"lineHeight": 1.45},
-            ),
-        ])
-
-    methodology = html.Div(methodology_children)
-
-    # 4. Similar Players Table
     if sim_results.empty:
-        table_container = dmc.Alert(
-            "No candidates satisfied the filter constraints.",
-            color="yellow",
-            variant="light",
-            radius="sm",
+        banner = _render_anchor_card(ref_player)
+        radar_fig = build_radar_chart([ref_player], include_position_avg=True, height=390, theme=theme)
+        methodology = _render_drivers_and_notes({}, effective_mode)
+        table_ui = create_empty_state(
+            title="No Comparable Profiles Matched",
+            description="Adjust age cap, league, club, or sub-role filters to expand the candidate pool.",
         )
-        return banner, radar_fig, methodology, table_container
+        return banner, radar_fig, methodology, table_ui
 
-    if effective_mode == "scout":
-        thead = dmc.TableThead(
-            dmc.TableTr([
-                dmc.TableTh("RANK", style={"color": TEXT, "width": "50px", "fontSize": "10px", "letterSpacing": "0.6px"}),
-                dmc.TableTh("CANDIDATE", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px"}),
-                dmc.TableTh("SQUAD / LEAGUE", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px"}),
-                dmc.TableTh("ROLE DNA", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px"}),
-                dmc.TableTh("SIMILARITY", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px"}),
-                dmc.TableTh("MATCH TIER", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px"}),
-                dmc.TableTh("ACTION", style={"color": TEXT, "textAlign": "center", "fontSize": "10px", "letterSpacing": "0.6px"}),
-            ])
+    best_match = sim_results.iloc[0]
+    best_sim_pct = float(best_match["Similarity_Pct"])
+    sim_explanation = explain_similarity(ref_player, best_match)
+
+    banner = _render_anchor_card(ref_player, best_match=best_match, best_sim_pct=best_sim_pct, sim_explanation=sim_explanation)
+    radar_fig = build_radar_chart([ref_player, best_match], include_position_avg=False, height=390, theme=theme)
+    methodology = _render_drivers_and_notes(sim_explanation, effective_mode)
+
+    ref_unique_str = str(ref_player.get("Player_Unique", ref_player.get("Player", "")))
+    header = dmc.TableThead(
+        dmc.TableTr(
+            [
+                dmc.TableTh("#", style={"width": "34px", "textAlign": "center"}),
+                dmc.TableTh("Player"),
+                dmc.TableTh("Match", style={"textAlign": "center"}),
+                dmc.TableTh("Role & Club"),
+                dmc.TableTh("Shared Profile"),
+                dmc.TableTh("Key Differences"),
+                dmc.TableTh("Actions", style={"textAlign": "right"}),
+            ]
         )
-    else:
-        thead = dmc.TableThead(
-            dmc.TableTr([
-                dmc.TableTh("RANK", style={"color": TEXT, "width": "50px", "fontSize": "10px", "letterSpacing": "0.6px"}),
-                dmc.TableTh("CANDIDATE", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px"}),
-                dmc.TableTh("SQUAD / LEAGUE", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px"}),
-                dmc.TableTh("ROLE", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px"}),
-                dmc.TableTh("NAT", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px"}),
-                dmc.TableTh("SIMILARITY", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px"}),
-                dmc.TableTh("MATCH TIER", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px"}),
-                dmc.TableTh("FIN", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px", "textAlign": "right"}),
-                dmc.TableTh("CRE", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px", "textAlign": "right"}),
-                dmc.TableTh("PAS", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px", "textAlign": "right"}),
-                dmc.TableTh("PRG", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px", "textAlign": "right"}),
-                dmc.TableTh("DEF", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px", "textAlign": "right"}),
-                dmc.TableTh("SEC", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px", "textAlign": "right"}),
-                dmc.TableTh("AER", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px", "textAlign": "right"}),
-                dmc.TableTh("ACTION", style={"color": TEXT, "textAlign": "center", "fontSize": "10px", "letterSpacing": "0.6px"}),
-            ])
-        )
+    )
 
     rows = []
-    for rank, (_, r) in enumerate(sim_results.iterrows(), start=1):
-        pos_badge_color = "blue" if r["Pos"] == "DF" else "emerald" if r["Pos"] == "MF" else "orange"
-        sim_pct = r["Similarity_Pct"]
-        mins = float(r.get("Min", 0))
+    for rank, (_, row) in enumerate(sim_results.iterrows(), start=1):
+        cand_name = row.get("Player", "Unknown")
+        cand_unique = str(row.get("Player_Unique", cand_name))
+        sim_pct = float(row.get("Similarity_Pct", 0.0))
+        tier_label, tier_color = _similarity_tier(sim_pct)
+        cand_pos = row.get("Pos", "MF")
+        cand_subrole = row.get("SubRole", "Specialist")
+        cand_club = row.get("Squad", "")
+        cand_comp = clean_competition_name(row.get("Comp", ""))
+        cand_min = int(row.get("Min", 0))
+        shared_txt, diff_txt = summarize_match_pair(ref_player, row)
 
-        if rank == 1:
-            rank_badge = dmc.Badge(f"#{rank}", color="yellow", variant="filled", size="xs")
-        elif rank == 2:
-            rank_badge = dmc.Badge(f"#{rank}", color="gray", variant="light", size="xs")
-        elif rank == 3:
-            rank_badge = dmc.Badge(f"#{rank}", color="orange", variant="light", size="xs")
-        else:
-            rank_badge = dmc.Text(f"#{rank}", size="xs", c="dimmed", style={"fontVariantNumeric": "tabular-nums"})
-
-        # Match Tier
-        if sim_pct >= 95.0:
-            tier_badge = dmc.Badge("Direct Twin", color="emerald", variant="light", size="xs")
-        elif sim_pct >= 88.0:
-            tier_badge = dmc.Badge("Strong Match", color="cyan", variant="light", size="xs")
-        else:
-            tier_badge = dmc.Badge("Partial Match", color="orange", variant="light", size="xs")
-
-        profile_url = f"/player-profile?player={r['Player_Unique']}"
-
-        sample_pill = dmc.Badge(f"{int(mins)}m (Low)", color="orange", variant="outline", size="xs", style={"fontSize": "8.5px", "height": "14px", "padding": "0 3px", "marginLeft": "4px"}) if mins < SAMPLE_SIZE_THRESHOLD else None
-
-        if effective_mode == "scout":
-            row_cells = [
-                dmc.TableTd(rank_badge),
-                dmc.TableTd([
-                    dmc.Group([
-                        render_player_portrait(r["Player_Unique"], size=32, radius=4),
-                        dmc.Box([
-                            dmc.Group([
-                                dmc.Text(r["Player"], size="xs", fw=600, c="var(--scout-text-primary)"),
-                                *([sample_pill] if sample_pill else []),
-                            ], gap=4, align="center"),
-                            dmc.Text(f"{r.get('Nation_Display', r['Nation_Clean'])} • Age {r.get('Age', '-')} • {int(mins):,} mins", size="10px", c="dimmed"),
-                        ]),
-                    ], gap="xs", align="center", wrap="nowrap"),
-                ]),
-                dmc.TableTd([
-                    dmc.Text(r["Squad"], size="xs", fw=500, c="var(--scout-text-primary)"),
-                    dmc.Text(r.get("Comp_Clean", ""), size="10px", c="dimmed"),
-                ]),
-                dmc.TableTd([
-                    dmc.Badge(r["Pos"], color=pos_badge_color, variant="light", size="xs"),
-                    dmc.Text(r.get("SubRole", ""), size="10px", c="dimmed", mt=2),
-                ]),
-                dmc.TableTd(
-                    dmc.Badge(
-                        f"{sim_pct:.1f}%",
-                        size="xs",
-                        variant="light",
-                        color="emerald" if sim_pct >= 95 else "cyan" if sim_pct >= 88 else "orange",
-                    )
-                ),
-                dmc.TableTd(tier_badge),
-                dmc.TableTd(
-                    dcc.Link(
-                        dmc.Button("Dossier →", size="xs", variant="subtle", color="emerald"),
-                        href=profile_url,
-                        style={"textDecoration": "none"},
+        rows.append(
+            dmc.TableTr(
+                [
+                    dmc.TableTd(
+                        dmc.Text(f"{rank}", size="xs", fw=700, c=ACCENT if rank == 1 else MUTED, style={"fontVariantNumeric": "tabular-nums"}),
+                        style={"textAlign": "center"},
                     ),
-                    style={"textAlign": "center"},
-                ),
-            ]
-        else:
-            row_cells = [
-                dmc.TableTd(rank_badge),
-                dmc.TableTd([
-                    dmc.Group([
-                        render_player_portrait(r["Player_Unique"], size=32, radius=4),
-                        dmc.Box([
-                            dmc.Group([
-                                dmc.Text(r["Player"], size="xs", fw=600, c="var(--scout-text-primary)"),
-                                *([sample_pill] if sample_pill else []),
-                            ], gap=4, align="center"),
-                            dmc.Text(f"{r.get('Nation_Display', r['Nation_Clean'])} • Age {r.get('Age', '-')} • {int(mins):,} mins", size="10px", c="dimmed"),
-                        ]),
-                    ], gap="xs", align="center", wrap="nowrap"),
-                ]),
-                dmc.TableTd([
-                    dmc.Text(r["Squad"], size="xs", fw=500, c="var(--scout-text-primary)"),
-                    dmc.Text(r.get("Comp_Clean", ""), size="10px", c="dimmed"),
-                ]),
-                dmc.TableTd([
-                    dmc.Badge(r["Pos"], color=pos_badge_color, variant="light", size="xs"),
-                    dmc.Text(r.get("SubRole", ""), size="10px", c="dimmed", mt=2),
-                ]),
-                dmc.TableTd(dmc.Text(r.get("Nation_Display", r["Nation_Clean"]), size="xs", c="dimmed")),
-                dmc.TableTd(
-                    dmc.Badge(
-                        f"{sim_pct:.1f}%",
-                        size="xs",
-                        variant="light",
-                        color="emerald" if sim_pct >= 95 else "cyan" if sim_pct >= 88 else "orange",
-                    )
-                ),
-                dmc.TableTd(tier_badge),
-                dmc.TableTd(dmc.Text(f"{r['Finishing_Score']:.1f}", size="xs", fw=600, style={"color": get_percentile_tier(r['Finishing_Score'])["color"], "fontVariantNumeric": "tabular-nums", "textAlign": "right"})),
-                dmc.TableTd(dmc.Text(f"{r['Creativity_Score']:.1f}", size="xs", fw=600, style={"color": get_percentile_tier(r['Creativity_Score'])["color"], "fontVariantNumeric": "tabular-nums", "textAlign": "right"})),
-                dmc.TableTd(dmc.Text(f"{r['Passing_Score']:.1f}", size="xs", fw=600, style={"color": get_percentile_tier(r['Passing_Score'])["color"], "fontVariantNumeric": "tabular-nums", "textAlign": "right"})),
-                dmc.TableTd(dmc.Text(f"{r['Progression_Score']:.1f}", size="xs", fw=600, style={"color": get_percentile_tier(r['Progression_Score'])["color"], "fontVariantNumeric": "tabular-nums", "textAlign": "right"})),
-                dmc.TableTd(dmc.Text(f"{r['Defending_Score']:.1f}", size="xs", fw=600, style={"color": get_percentile_tier(r['Defending_Score'])["color"], "fontVariantNumeric": "tabular-nums", "textAlign": "right"})),
-                dmc.TableTd(dmc.Text(f"{r['BallSecurity_Score']:.1f}", size="xs", fw=600, style={"color": get_percentile_tier(r['BallSecurity_Score'])["color"], "fontVariantNumeric": "tabular-nums", "textAlign": "right"})),
-                dmc.TableTd(dmc.Text(f"{r['Aerial_Score']:.1f}", size="xs", fw=600, style={"color": get_percentile_tier(r['Aerial_Score'])["color"], "fontVariantNumeric": "tabular-nums", "textAlign": "right"})),
-                dmc.TableTd(
-                    dcc.Link(
-                        dmc.Button("Dossier →", size="xs", variant="subtle", color="emerald"),
-                        href=profile_url,
-                        style={"textDecoration": "none"},
+                    dmc.TableTd(render_candidate_cell(row, portrait_size=36, show_club=False, show_flag_age=True, aspect="4:5")),
+                    dmc.TableTd(
+                        dmc.Stack(
+                            [
+                                dmc.Text(f"{sim_pct:.1f}%", size="sm", fw=700, c=tier_color, style={"fontVariantNumeric": "tabular-nums"}),
+                                dmc.Text(tier_label, size="10px", c=MUTED),
+                            ],
+                            gap=0,
+                            align="center",
+                        ),
+                        style={"textAlign": "center"},
                     ),
-                    style={"textAlign": "center"},
-                ),
-            ]
+                    dmc.TableTd(
+                        dmc.Stack(
+                            [
+                                dmc.Group([position_badge(cand_pos), dmc.Text(f"{cand_min:,}'", size="10.5px", c=MUTED, style={"fontVariantNumeric": "tabular-nums"})], gap=6),
+                                dmc.Text(cand_subrole, size="11px", c=TEXT, fw=500),
+                                dmc.Text(f"{cand_club} · {cand_comp}", size="10.5px", c=MUTED),
+                            ],
+                            gap=2,
+                        )
+                    ),
+                    dmc.TableTd(
+                        dmc.Text(shared_txt, size="11.5px", c=TEXT, lh=1.35, style={"minWidth": "170px", "maxWidth": "240px"})
+                    ),
+                    dmc.TableTd(
+                        dmc.Text(diff_txt, size="11.5px", c=MUTED, lh=1.35, style={"minWidth": "180px", "maxWidth": "250px"})
+                    ),
+                    dmc.TableTd(
+                        dmc.Group(
+                            [
+                                render_dossier_action_link(f"/player-profile?player={quote(cand_unique)}", label="Profile"),
+                                render_dossier_action_link(
+                                    f"/player-comparison?player1={quote(ref_unique_str)}&player2={quote(cand_unique)}",
+                                    label="Compare",
+                                ),
+                            ],
+                            gap="sm",
+                            justify="flex-end",
+                            wrap="nowrap",
+                        ),
+                        style={"textAlign": "right"},
+                    ),
+                ]
+            )
+        )
 
-        rows.append(dmc.TableTr(row_cells))
-
-    tbody = dmc.TableTbody(rows)
-    table = dmc.Table(
-        [thead, tbody],
-        striped=True,
+    table_ui = dmc.Table(
+        [header, dmc.TableTbody(rows)],
+        striped=False,
         highlightOnHover=True,
-        withTableBorder=True,
-        style={"backgroundColor": PANEL, "fontSize": "12px", "borderColor": BORDER},
+        withTableBorder=False,
+        className="scout-compact-table scout-sticky-table",
+        style={"fontSize": "12px"},
     )
 
-    return banner, radar_fig, methodology, table
+    return banner, radar_fig, methodology, table_ui

@@ -1,6 +1,5 @@
 import json
 from pathlib import Path
-from dash import html
 import dash_mantine_components as dmc
 
 PORTRAITS_DIR = Path(__file__).resolve().parent.parent / "assets" / "players"
@@ -98,10 +97,12 @@ def get_player_image_metadata(player_identifier):
     return _resolve_player_record(player_identifier, metadata)
 
 
-def render_player_portrait(player_identifier, size=36, radius=6, style=None):
+def render_player_portrait(player_identifier, size=36, radius=6, style=None, width=None, height=None, aspect=None):
     """
     Renders a player portrait component with consistent dimensions, object-fit cropping,
     and safe client-side fallback handling.
+    Supports square sizing by default or vertical 4:5 portrait framing via aspect="4:5"
+    or explicit width/height arguments.
     """
     url = get_player_portrait_url(player_identifier)
     meta = get_player_image_metadata(player_identifier)
@@ -110,18 +111,28 @@ def render_player_portrait(player_identifier, size=36, radius=6, style=None):
     if meta and meta.get("attribution"):
         title_tooltip = f"{player_identifier} (Photo: {meta.get('attribution')} • {meta.get('license', 'CC')})"
 
-    is_hero = size >= 80
+    w_px = int(width) if width is not None else int(size)
+    if height is not None:
+        h_px = int(height)
+    elif aspect == "4:5":
+        h_px = round(w_px * 1.25)
+    else:
+        h_px = int(size)
+
+    is_vertical = h_px > w_px
+    is_hero = max(w_px, h_px) >= 80
+    obj_pos = "center 15%" if is_vertical else "center 20%"
+
     base_style = {
-        "width": f"{size}px",
-        "height": f"{size}px",
-        "minWidth": f"{size}px",
-        "minHeight": f"{size}px",
+        "width": f"{w_px}px",
+        "height": f"{h_px}px",
+        "minWidth": f"{w_px}px",
+        "minHeight": f"{h_px}px",
         "borderRadius": f"{radius}px",
         "objectFit": "cover",
-        "objectPosition": "center 20%",
-        "backgroundColor": "var(--scout-surface-secondary, #1E293B)",
-        "border": "1px solid var(--scout-border, rgba(255, 255, 255, 0.08))" if not is_hero else "2px solid var(--scout-border, rgba(255, 255, 255, 0.12))",
-        "boxShadow": "0 1px 3px rgba(0, 0, 0, 0.18)" if not is_hero else "0 4px 14px rgba(0, 0, 0, 0.28)",
+        "objectPosition": obj_pos,
+        "backgroundColor": "var(--scout-surface-secondary, #202720)",
+        "border": "1px solid var(--scout-border, #303830)",
         "display": "block",
     }
     if style:
@@ -132,8 +143,8 @@ def render_player_portrait(player_identifier, size=36, radius=6, style=None):
         fallbackSrc=PLACEHOLDER_URL,
         alt=str(player_identifier) if player_identifier else "Player Portrait",
         className="scout-portrait-hero" if is_hero else "scout-portrait",
-        w=size,
-        h=size,
+        w=w_px,
+        h=h_px,
         radius=radius,
         fit="cover",
         attributes={"title": title_tooltip},

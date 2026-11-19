@@ -6,7 +6,6 @@ metric priorities, and sample-size qualification utilities.
 
 from typing import Dict, Any, List, Optional
 import dash_mantine_components as dmc
-from dash import html
 
 # Minimum sample size threshold (in minutes) for reliable statistical rate modeling
 SAMPLE_SIZE_THRESHOLD = 900

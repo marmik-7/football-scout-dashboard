@@ -1,229 +1,256 @@
+"""
+TOUCHLINE — Shortlist (/shortlists)
+Saved player watchlist with interactive tier filter pills, Cards & Table views,
+inline tier/note editing backed by browser localStorage, and CSV export.
+"""
 import dash
-from dash import html, dcc, Input, Output, State, ALL, callback
+from dash import html, dcc, callback, Input, Output, State, ALL, ctx
 import dash_mantine_components as dmc
 import pandas as pd
+from urllib.parse import quote
 
 from app.utils.data_loader import (
-    load_data,
-    get_player_by_name,
     get_all_player_names,
+    get_player_by_name,
     get_unique_subroles,
+    clean_competition_name,
+    format_nation_flag,
 )
+from app.utils.player_analysis import get_player_strengths_and_weaknesses
+from app.utils.report_generator import build_player_scouting_report_pdf
 from app.utils.styling import (
-    PANEL,
+    PANEL as SURFACE,
+    ELEVATED,
     BORDER,
+    ACCENT,
     TEXT,
     MUTED,
-    ACCENT,
-    POSITION_COLORS,
     ATTRIBUTE_COLUMNS,
     create_page_header,
-    create_metric_card,
-    create_section_card,
+    create_empty_state,
+    render_candidate_cell,
+    render_dossier_action_link,
+    position_badge,
     get_percentile_tier,
 )
-from app.utils.metric_definitions import SAMPLE_SIZE_THRESHOLD
 from app.utils.player_portraits import render_player_portrait
 
-dash.register_page(__name__, path="/shortlists", name="Shortlists", order=8)
-
-df = load_data()
-all_player_names = get_all_player_names()
-unique_subroles = get_unique_subroles()
+dash.register_page(__name__, path="/shortlists", name="Shortlists", order=7)
 
 PRIORITY_TIERS = [
-    {"label": "A-List Target (Priority 1)", "value": "A-List Target", "color": "red"},
-    {"label": "Primary Alternative (Priority 2)", "value": "Primary Alternative", "color": "cyan"},
-    {"label": "Monitor / Development (Priority 3)", "value": "Monitor / Development", "color": "orange"},
+    {"label": "A-List Target (Priority 1)", "value": "A-List Target", "color": "#B8F34A"},
+    {"label": "Primary Alternative (Priority 2)", "value": "Primary Alternative", "color": "#6CD4A0"},
+    {"label": "Monitor / Development (Priority 3)", "value": "Monitor / Development", "color": "#D9A441"},
 ]
 
-TIER_COLORS = {
-    "A-List Target": "red",
-    "Primary Alternative": "cyan",
-    "Monitor / Development": "orange",
-}
+ALL_TIER_OPTIONS = PRIORITY_TIERS + [
+    {"label": "Watchlist / Monitor", "value": "Watchlist / Monitor", "color": "#969D94"},
+    {"label": "U23 Development", "value": "U23 Development", "color": "#6CD4A0"},
+]
+
+TIER_HEX_MAP = {t["value"]: t["color"] for t in ALL_TIER_OPTIONS}
+
+
+def _tier_color(tier_value: str) -> str:
+    return TIER_HEX_MAP.get(tier_value or "", "#969D94")
+
+
+def _top_dimension(player_row) -> tuple[str, float]:
+    best_attr = "Overall"
+    best_val = 0.0
+    for attr_name, col in ATTRIBUTE_COLUMNS.items():
+        val = float(player_row.get(col, 0.0) or 0.0)
+        if val > best_val:
+            best_val = val
+            best_attr = attr_name
+    return best_attr, best_val
 
 
 def layout():
+    all_player_names = get_all_player_names()
+    unique_subroles = get_unique_subroles()
+
     return dmc.Container(
         [
             create_page_header(
-                title="Recruitment Pipeline",
-                subtitle="Manage recruitment candidate watchlists, priority tier assignments, scout intelligence notes, and dossier exports.",
-                badge_text="RECRUITMENT INTELLIGENCE",
+                eyebrow="COLLECT // SAVED WATCHLIST",
+                title="Shortlist",
+                subtitle="Organize transfer targets and players to watch by priority tier, annotate scouting notes, and export your board.",
+                badge_text="LOCAL WATCHLIST",
             ),
 
-            # QUICK ADD TARGET MODAL
+            # ADD PLAYER MODAL
             dmc.Modal(
                 id="shortlist-add-modal",
-                title=dmc.Group([
-                    dmc.Badge("SHORTLIST", color="emerald", variant="filled", size="xs"),
-                    dmc.Text("Add Candidate to Recruitment Pipeline", size="sm", fw=700, style={"color": TEXT}),
-                ], gap="xs"),
+                title=dmc.Group(
+                    [
+                        dmc.Badge(
+                            "SHORTLIST",
+                            size="xs",
+                            style={"backgroundColor": "rgba(184, 243, 74, 0.14)", "color": ACCENT, "border": f"1px solid {BORDER}"},
+                        ),
+                        dmc.Text("Add Player to Shortlist", size="sm", fw=600, c=TEXT),
+                    ],
+                    gap="xs",
+                ),
                 opened=False,
                 centered=True,
                 radius="sm",
-                styles={"content": {"backgroundColor": PANEL, "borderColor": BORDER}},
+                styles={
+                    "content": {"backgroundColor": SURFACE, "border": f"1px solid {BORDER}"},
+                    "header": {"backgroundColor": SURFACE, "borderBottom": f"1px solid {BORDER}"},
+                },
                 children=[
-                    dmc.Box([
-                        dmc.Select(
-                            id="shortlist-modal-player",
-                            label="Target Candidate",
-                            placeholder="Search and select candidate...",
-                            data=[{"label": name, "value": name} for name in all_player_names],
-                            value=all_player_names[0] if all_player_names else None,
-                            searchable=True,
-                            allowDeselect=False,
-                            leftSection=html.Img(
-                                src="/assets/search.svg",
-                                alt="Search",
-                                style={"width": "14px", "height": "14px", "display": "block", "opacity": 0.85},
+                    dmc.Stack(
+                        [
+                            dmc.Select(
+                                id="shortlist-modal-player",
+                                label="Player",
+                                placeholder="Search and select player...",
+                                data=[{"label": name, "value": name} for name in all_player_names],
+                                value=all_player_names[0] if all_player_names else None,
+                                searchable=True,
+                                allowDeselect=False,
+                                className="scout-search-input",
                             ),
-                            leftSectionPointerEvents="none",
-                            className="scout-search-input",
-                            mb="sm",
-                        ),
-                        dmc.Select(
-                            id="shortlist-modal-tier",
-                            label="Recruitment Priority Tier",
-                            data=[
-                                {"label": t["label"], "value": t["value"]} for t in PRIORITY_TIERS
-                            ],
-                            value="A-List Target",
-                            allowDeselect=False,
-                            mb="sm",
-                        ),
-                        dmc.Textarea(
-                            id="shortlist-modal-notes",
-                            label="Scout Intelligence Notes",
-                            placeholder="Enter tactical observations, scouting context, estimated valuation, or developmental timeline...",
-                            minRows=3,
-                            autosize=True,
-                            mb="md",
-                        ),
-                        dmc.Group([
-                            dmc.Button("Cancel", id="shortlist-modal-cancel", variant="subtle", color="gray", size="xs"),
-                            dmc.Button("Save Target", id="shortlist-modal-submit", variant="filled", color="emerald", size="xs"),
-                        ], justify="flex-end"),
-                    ]),
+                            dmc.Select(
+                                id="shortlist-modal-tier",
+                                label="Priority Tier",
+                                data=[{"label": t["label"], "value": t["value"]} for t in PRIORITY_TIERS],
+                                value="A-List Target",
+                                allowDeselect=False,
+                            ),
+                            dmc.Textarea(
+                                id="shortlist-modal-notes",
+                                label="Scouting Notes",
+                                placeholder="Role suitability, tactical fit, contract context, or follow-up actions...",
+                                minRows=3,
+                                autosize=True,
+                            ),
+                            dmc.Group(
+                                [
+                                    dmc.Button("Cancel", id="shortlist-modal-cancel", variant="subtle", color="gray", size="xs"),
+                                    dmc.Button("Save Player", id="shortlist-modal-submit", variant="filled", color="lime", size="xs", c="#101310"),
+                                ],
+                                justify="flex-end",
+                                mt="xs",
+                            ),
+                        ],
+                        gap="sm",
+                    ),
                 ],
             ),
 
-            # PIPELINE METRIC CARDS
-            html.Div(id="shortlist-metrics-container"),
+            # TIER SUMMARY FILTER STRIP
+            html.Div(id="shortlist-metrics-container", style={"marginBottom": "14px"}),
 
-            dmc.Space(h=16),
-
-            # PIPELINE MANAGEMENT TOOLBAR
-            create_section_card(
-                dmc.Box([
-                    dmc.Grid(
-                        [
-                            dmc.GridCol(
-                                dmc.TextInput(
-                                    id="shortlist-search",
-                                    label="Search Watchlist",
-                                    placeholder="Filter by candidate or club...",
-                                    debounce=200,
-                                    leftSection=html.Img(
-                                        src="/assets/search.svg",
-                                        alt="Search",
-                                        style={"width": "14px", "height": "14px", "display": "block", "opacity": 0.85},
+            # TOOLBAR
+            dmc.Box(
+                dmc.Grid(
+                    [
+                        dmc.GridCol(
+                            dmc.TextInput(
+                                id="shortlist-search",
+                                placeholder="Search saved players or notes...",
+                                value="",
+                                leftSection=dmc.Text("⌕", size="sm", fw=700, c=MUTED),
+                                leftSectionPointerEvents="none",
+                            ),
+                            span={"base": 12, "sm": 6, "md": 3},
+                        ),
+                        dmc.GridCol(
+                            dmc.Select(
+                                id="shortlist-filter-tier",
+                                placeholder="All Tiers",
+                                data=[{"label": "All Priority Tiers", "value": "ALL"}]
+                                + [{"label": t["label"], "value": t["value"]} for t in ALL_TIER_OPTIONS],
+                                value="ALL",
+                                allowDeselect=False,
+                            ),
+                            span={"base": 6, "sm": 3, "md": 2},
+                        ),
+                        dmc.GridCol(
+                            dmc.Select(
+                                id="shortlist-filter-pos",
+                                placeholder="Position",
+                                data=[
+                                    {"label": "All Positions", "value": "ALL"},
+                                    {"label": "Forwards (FW)", "value": "FW"},
+                                    {"label": "Midfielders (MF)", "value": "MF"},
+                                    {"label": "Defenders (DF)", "value": "DF"},
+                                ],
+                                value="ALL",
+                                allowDeselect=False,
+                            ),
+                            span={"base": 6, "sm": 3, "md": 2},
+                        ),
+                        dmc.GridCol(
+                            dmc.Select(
+                                id="shortlist-filter-subrole",
+                                placeholder="Sub-Role",
+                                data=[{"label": "All Sub-Roles", "value": "ALL"}]
+                                + [{"label": s, "value": s} for s in unique_subroles],
+                                value="ALL",
+                                allowDeselect=False,
+                            ),
+                            span={"base": 12, "sm": 4, "md": 2},
+                        ),
+                        dmc.GridCol(
+                            dmc.Group(
+                                [
+                                    dmc.SegmentedControl(
+                                        id="shortlist-view-mode",
+                                        data=[
+                                            {"label": "Cards", "value": "cards"},
+                                            {"label": "Table", "value": "table"},
+                                        ],
+                                        value="cards",
+                                        size="xs",
+                                        color="lime",
                                     ),
-                                    leftSectionPointerEvents="none",
-                                    className="scout-search-input",
-                                ),
-                                span={"base": 12, "sm": 6, "md": 3},
-                            ),
-                            dmc.GridCol(
-                                dmc.Select(
-                                    id="shortlist-filter-tier",
-                                    label="Priority Tier",
-                                    placeholder="All Priority Tiers",
-                                    data=[{"label": "All Priority Tiers", "value": "ALL"}] + [
-                                        {"label": t["label"], "value": t["value"]} for t in PRIORITY_TIERS
-                                    ],
-                                    value="ALL",
-                                    allowDeselect=False,
-                                ),
-                                span={"base": 12, "sm": 6, "md": 3},
-                            ),
-                            dmc.GridCol(
-                                dmc.Select(
-                                    id="shortlist-filter-pos",
-                                    label="Position Group",
-                                    placeholder="All Positions",
-                                    data=[
-                                        {"label": "All Positions", "value": "ALL"},
-                                        {"label": "Defenders (DF)", "value": "DF"},
-                                        {"label": "Midfielders (MF)", "value": "MF"},
-                                        {"label": "Forwards (FW)", "value": "FW"},
-                                    ],
-                                    value="ALL",
-                                    allowDeselect=False,
-                                ),
-                                span={"base": 12, "sm": 6, "md": 2},
-                            ),
-                            dmc.GridCol(
-                                dmc.Select(
-                                    id="shortlist-filter-subrole",
-                                    label="Tactical Sub-Role",
-                                    placeholder="All Sub-Roles",
-                                    data=[{"label": "All Sub-Roles", "value": "ALL"}] + [
-                                        {"label": s, "value": s} for s in unique_subroles
-                                    ],
-                                    value="ALL",
-                                    allowDeselect=False,
-                                ),
-                                span={"base": 12, "sm": 6, "md": 2},
-                            ),
-                            dmc.GridCol(
-                                dmc.Group([
                                     dmc.Button(
-                                        "+ Add Target",
+                                        "+ Add",
                                         id="shortlist-open-add-btn",
                                         variant="filled",
-                                        color="emerald",
+                                        color="lime",
+                                        size="xs",
+                                        c="#101310",
                                     ),
                                     dmc.Button(
                                         "Export CSV",
                                         id="shortlist-export-btn",
-                                        variant="outline",
-                                        color="gray",
-                                        style={"color": TEXT, "borderColor": BORDER},
+                                        variant="default",
+                                        size="xs",
+                                        style={"borderColor": BORDER, "backgroundColor": ELEVATED, "color": TEXT},
                                     ),
-                                    dcc.Download(id="shortlist-download-csv"),
-                                ], gap="xs", justify="flex-end", style={"height": "100%", "alignItems": "flex-end", "paddingBottom": "2px"}),
-                                span={"base": 12, "sm": 12, "md": 2},
+                                ],
+                                gap="xs",
+                                justify="flex-end",
+                                wrap="wrap",
                             ),
-                        ],
-                        gap="sm",
-                        align="flex-end",
-                    ),
-                ]),
-                title="Pipeline Filters & Actions",
-                subtitle="Filter bookmarked targets, add candidates, and export dossiers",
+                            span={"base": 12, "sm": 8, "md": 3},
+                        ),
+                    ],
+                    gap="sm",
+                    align="center",
+                ),
+                className="tl-card",
+                p="sm",
+                mb="md",
             ),
 
-            dmc.Space(h=16),
+            dcc.Download(id="shortlist-download-csv"),
+            dcc.Download(id="shortlist-download-pdf"),
+            html.Div(id="shortlist-feedback-banner"),
 
-            # SHORTLIST CANDIDATES TABLE
-            create_section_card(
-                html.Div(id="shortlist-table-container", style={"overflowX": "auto"}),
-                title="Recruitment Watchlist & Intelligence",
-                subtitle="Persistent recruitment candidates with priority tags, scout notes, and 7-dimensional percentiles",
-            ),
+            # ACTIVE SHORTLIST CONTENT
+            html.Div(id="shortlist-table-container", className="scout-table-scroll"),
         ],
         fluid=True,
         p=0,
     )
 
 
-# --------------------------------------------------
-# CALLBACKS
-# --------------------------------------------------
-
-# Modal Toggle
 @callback(
     Output("shortlist-add-modal", "opened"),
     Input("shortlist-open-add-btn", "n_clicks"),
@@ -233,10 +260,26 @@ def layout():
     prevent_initial_call=True,
 )
 def toggle_shortlist_modal(n_open, n_cancel, n_submit, is_open):
-    return not is_open
+    return not bool(is_open)
 
 
-# Add Player to Shortlist Store
+@callback(
+    Output("shortlist-filter-tier", "value", allow_duplicate=True),
+    Input({"type": "shortlist-tier-pill", "index": ALL}, "n_clicks"),
+    prevent_initial_call=True,
+)
+def filter_by_tier_pill(n_clicks_list):
+    if not ctx.triggered or not any(n_clicks_list or []):
+        return dash.no_update
+    trig_val = ctx.triggered[0].get("value")
+    if not trig_val:
+        return dash.no_update
+    trig_id = ctx.triggered_id
+    if not isinstance(trig_id, dict):
+        return dash.no_update
+    return trig_id.get("index", "ALL")
+
+
 @callback(
     Output("scout-shortlists", "data", allow_duplicate=True),
     Input("shortlist-modal-submit", "n_clicks"),
@@ -247,36 +290,39 @@ def toggle_shortlist_modal(n_open, n_cancel, n_submit, is_open):
     prevent_initial_call=True,
 )
 def add_player_to_shortlist(n_clicks, player_name, tier, notes, current_data):
-    if not player_name:
+    if not n_clicks or not player_name:
         return dash.no_update
 
-    current_data = current_data or []
+    current_data = list(current_data or [])
     updated = []
     found = False
     for item in current_data:
         if item.get("player") == player_name:
-            updated.append({
-                "player": player_name,
-                "tier": tier or "A-List Target",
-                "notes": notes or item.get("notes", ""),
-                "added_at": item.get("added_at", "2024-25 Season"),
-            })
+            updated.append(
+                {
+                    "player": player_name,
+                    "tier": tier or "A-List Target",
+                    "notes": notes if notes is not None and notes.strip() else item.get("notes", ""),
+                    "added_at": item.get("added_at", "2024-25 Season"),
+                }
+            )
             found = True
         else:
             updated.append(item)
 
     if not found:
-        updated.append({
-            "player": player_name,
-            "tier": tier or "A-List Target",
-            "notes": notes or "Target identified for recruitment evaluation.",
-            "added_at": "2024-25 Season",
-        })
+        updated.append(
+            {
+                "player": player_name,
+                "tier": tier or "A-List Target",
+                "notes": (notes or "").strip() or "Added to shortlist for tactical review.",
+                "added_at": "2024-25 Season",
+            }
+        )
 
     return updated
 
 
-# Remove Player from Shortlist
 @callback(
     Output("scout-shortlists", "data", allow_duplicate=True),
     Input({"type": "shortlist-remove-btn", "index": ALL}, "n_clicks"),
@@ -284,8 +330,10 @@ def add_player_to_shortlist(n_clicks, player_name, tier, notes, current_data):
     prevent_initial_call=True,
 )
 def remove_player_from_shortlist(n_clicks_list, current_data):
-    ctx = dash.callback_context
     if not ctx.triggered or not current_data:
+        return dash.no_update
+    trig_val = ctx.triggered[0].get("value")
+    if not trig_val:
         return dash.no_update
 
     trig_id = ctx.triggered_id
@@ -293,11 +341,147 @@ def remove_player_from_shortlist(n_clicks_list, current_data):
         return dash.no_update
 
     target_player = trig_id.get("index")
-    updated = [item for item in current_data if item.get("player") != target_player]
-    return updated
+    return [item for item in current_data if item.get("player") != target_player]
 
 
-# Render Shortlist View & Metrics
+@callback(
+    Output("scout-shortlists", "data", allow_duplicate=True),
+    Input({"type": "shortlist-tier-edit", "index": ALL}, "value"),
+    State("scout-shortlists", "data"),
+    prevent_initial_call=True,
+)
+def update_shortlist_item_tier(tier_values, current_data):
+    if not ctx.triggered or not current_data or len(ctx.triggered) != 1:
+        return dash.no_update
+    trig = ctx.triggered[0]
+    new_tier = trig.get("value")
+    trig_id = ctx.triggered_id
+    if not new_tier or not isinstance(trig_id, dict):
+        return dash.no_update
+    target_player = trig_id.get("index")
+
+    changed = False
+    updated = []
+    for item in current_data:
+        if item.get("player") == target_player:
+            if item.get("tier") == new_tier:
+                return dash.no_update
+            changed = True
+            updated.append({**item, "tier": new_tier})
+        else:
+            updated.append(item)
+    return updated if changed else dash.no_update
+
+
+@callback(
+    Output("scout-shortlists", "data", allow_duplicate=True),
+    Output("shortlist-feedback-banner", "children"),
+    Input({"type": "shortlist-notes-save", "index": ALL}, "n_clicks"),
+    State({"type": "shortlist-notes-edit", "index": ALL}, "value"),
+    State({"type": "shortlist-notes-edit", "index": ALL}, "id"),
+    State("scout-shortlists", "data"),
+    prevent_initial_call=True,
+)
+def update_shortlist_item_notes(save_clicks, note_values, note_ids, current_data):
+    if not ctx.triggered or not current_data:
+        return dash.no_update, dash.no_update
+    trig_val = ctx.triggered[0].get("value")
+    if not trig_val:
+        return dash.no_update, dash.no_update
+    trig_id = ctx.triggered_id
+    if not isinstance(trig_id, dict):
+        return dash.no_update, dash.no_update
+    target_player = trig_id.get("index")
+
+    note_map = {
+        nid.get("index"): val
+        for nid, val in zip(note_ids or [], note_values or [])
+        if isinstance(nid, dict)
+    }
+    if target_player not in note_map:
+        return dash.no_update, dash.no_update
+
+    new_note = note_map[target_player] or ""
+    updated = []
+    changed = False
+    for item in current_data:
+        if item.get("player") == target_player:
+            if (item.get("notes") or "") != new_note:
+                changed = True
+            updated.append({**item, "notes": new_note})
+        else:
+            updated.append(item)
+    feedback = dmc.Alert(
+        f"Saved scouting note for {target_player}.",
+        color="lime",
+        variant="light",
+        radius="sm",
+        p="xs",
+        mb="sm",
+    )
+    return (updated if changed else dash.no_update), feedback
+
+
+def _build_tier_summary_strip(shortlist_data: list, active_tier: str):
+    """Build clickable tier filter pills without SaaS KPI progress bars."""
+    total_count = len(shortlist_data)
+    counts = {t["value"]: 0 for t in PRIORITY_TIERS}
+    for item in shortlist_data:
+        t = item.get("tier", "A-List Target")
+        if t in counts:
+            counts[t] += 1
+        elif t in ("Watchlist / Monitor", "U23 Development"):
+            counts["Monitor / Development"] += 1
+
+    pill_specs = [
+        ("ALL", "All Saved", total_count, ACCENT),
+        ("A-List Target", "A-List Target", counts["A-List Target"], "#B8F34A"),
+        ("Primary Alternative", "Primary Alternative", counts["Primary Alternative"], "#6CD4A0"),
+        ("Monitor / Development", "Monitor / Dev", counts["Monitor / Development"], "#D9A441"),
+    ]
+
+    pills = []
+    for key, label, cnt, dot_color in pill_specs:
+        is_active = (active_tier or "ALL") == key
+        pills.append(
+            dmc.Button(
+                dmc.Group(
+                    [
+                        dmc.Box(
+                            style={
+                                "width": "7px",
+                                "height": "7px",
+                                "borderRadius": "50%",
+                                "backgroundColor": dot_color,
+                            }
+                        ),
+                        dmc.Text(label, size="xs", fw=600, c=TEXT if is_active else MUTED),
+                        dmc.Text(
+                            str(cnt),
+                            size="xs",
+                            fw=700,
+                            c=dot_color if is_active else TEXT,
+                            style={"fontVariantNumeric": "tabular-nums"},
+                        ),
+                    ],
+                    gap="xs",
+                    wrap="nowrap",
+                ),
+                id={"type": "shortlist-tier-pill", "index": key},
+                variant="default",
+                size="sm",
+                style={
+                    "backgroundColor": ELEVATED if is_active else SURFACE,
+                    "borderColor": dot_color if is_active else BORDER,
+                    "height": "auto",
+                    "padding": "7px 12px",
+                },
+            )
+        )
+
+    return dmc.Group(pills, gap="xs", wrap="wrap")
+
+
 @callback(
     Output("shortlist-metrics-container", "children"),
     Output("shortlist-table-container", "children"),
@@ -306,185 +490,321 @@ def remove_player_from_shortlist(n_clicks_list, current_data):
     Input("shortlist-filter-tier", "value"),
     Input("shortlist-filter-pos", "value"),
     Input("shortlist-filter-subrole", "value"),
+    Input("shortlist-view-mode", "value"),
 )
-def update_shortlist_view(shortlist_data, search, filter_tier, filter_pos, filter_subrole):
-    shortlist_data = shortlist_data or []
-
-    # 1. Compute Metrics
-    total_count = len(shortlist_data)
-    a_list = sum(1 for x in shortlist_data if x.get("tier") == "A-List Target")
-    prim_alt = sum(1 for x in shortlist_data if x.get("tier") == "Primary Alternative")
-    monitor = sum(1 for x in shortlist_data if x.get("tier") == "Monitor / Development")
-
-    metrics_grid = dmc.Grid(
-        [
-            dmc.GridCol(
-                create_metric_card("Total Pipeline Targets", total_count, "Active recruitment candidates", color="emerald"),
-                span={"base": 12, "sm": 6, "lg": 3},
-            ),
-            dmc.GridCol(
-                create_metric_card("A-List Targets", a_list, "Priority 1 primary transfer targets", color="red"),
-                span={"base": 12, "sm": 6, "lg": 3},
-            ),
-            dmc.GridCol(
-                create_metric_card("Primary Alternatives", prim_alt, "Priority 2 backup succession options", color="cyan"),
-                span={"base": 12, "sm": 6, "lg": 3},
-            ),
-            dmc.GridCol(
-                create_metric_card("Monitor / Development", monitor, "Priority 3 developmental watchlist", color="orange"),
-                span={"base": 12, "sm": 6, "lg": 3},
-            ),
-        ],
-        gap="md",
-    )
+def update_shortlist_view(
+    shortlist_data,
+    search,
+    filter_tier,
+    filter_pos,
+    filter_subrole,
+    view_mode="cards",
+):
+    shortlist_data = list(shortlist_data or [])
+    metrics_strip = _build_tier_summary_strip(shortlist_data, filter_tier or "ALL")
 
     if not shortlist_data:
-        empty_view = dmc.Alert(
-            "Your recruitment pipeline is currently empty. Click '+ Add Target' above, or bookmark candidates directly from the Explorer or Player Dossier to build your recruitment boards.",
-            title="Pipeline Empty",
-            color="orange",
-            variant="light",
-            radius="sm",
-            p="md",
+        empty_ui = create_empty_state(
+            title="Your Shortlist Is Empty",
+            description="Bookmark players from any Player Profile or click '+ Add' above to build your recruitment board.",
         )
-        return metrics_grid, empty_view
+        return metrics_strip, empty_ui
 
-    # 2. Filter Table Candidates
-    items = []
-    for entry in shortlist_data:
-        p_name = entry.get("player")
-        p_record = get_player_by_name(p_name)
-        if p_record is None:
+    q = (search or "").strip().lower()
+    enriched = []
+    for item in shortlist_data:
+        p_name = item.get("player")
+        p_row = get_player_by_name(p_name)
+        if p_row is None:
             continue
 
-        if search and str(search).strip():
-            q = str(search).strip().lower()
-            if q not in p_record["Player"].lower() and q not in p_record["Squad"].lower():
+        tier = item.get("tier", "A-List Target")
+        notes = item.get("notes", "")
+        pos = p_row.get("Pos", "MF")
+        subrole = p_row.get("SubRole", "Specialist")
+
+        if filter_tier and filter_tier != "ALL" and tier != filter_tier:
+            continue
+        if filter_pos and filter_pos != "ALL" and pos != filter_pos:
+            continue
+        if filter_subrole and filter_subrole != "ALL" and subrole != filter_subrole:
+            continue
+        if q:
+            haystack = f"{p_name} {p_row.get('Squad', '')} {subrole} {notes}".lower()
+            if q not in haystack:
                 continue
 
-        if filter_tier and filter_tier != "ALL":
-            if entry.get("tier") != filter_tier:
-                continue
+        enriched.append((item, p_row))
 
-        if filter_pos and filter_pos != "ALL":
-            if p_record["Pos"] != filter_pos:
-                continue
-
-        if filter_subrole and filter_subrole != "ALL":
-            if p_record.get("SubRole") != filter_subrole:
-                continue
-
-        items.append((entry, p_record))
-
-    if not items:
-        empty_filter = dmc.Alert(
-            "No candidates in your pipeline matched the selected filter criteria. Try broadening your search or resetting filters.",
-            title="No Filter Matches",
-            color="yellow",
-            variant="light",
-            radius="sm",
+    if not enriched:
+        empty_filtered = create_empty_state(
+            title="No Saved Players Match Active Filters",
+            description="Clear search or change tier/position filters to inspect other shortlisted targets.",
         )
-        return metrics_grid, empty_filter
+        return metrics_strip, empty_filtered
 
-    # 3. Build Recruitment Pipeline Management Table (Streamlined)
+    tier_select_data = [{"label": t["value"], "value": t["value"]} for t in ALL_TIER_OPTIONS]
+
+    if (view_mode or "cards") == "cards":
+        card_cols = []
+        for item, p_row in enriched:
+            p_name = item.get("player", p_row.get("Player", "Unknown"))
+            p_unique = p_row.get("Player_Unique", p_name)
+            tier = item.get("tier", "A-List Target")
+            notes = item.get("notes", "")
+            tier_hex = _tier_color(tier)
+            club = p_row.get("Squad", "")
+            comp = clean_competition_name(p_row.get("Comp", ""))
+            pos = p_row.get("Pos", "MF")
+            subrole = p_row.get("SubRole", "Specialist")
+            age = int(p_row.get("Age", 0))
+            mins = int(p_row.get("Min", 0))
+            flag = p_row.get("Nation_Display", format_nation_flag(p_row.get("Nation_Clean", "")))
+            top_attr, top_pct = _top_dimension(p_row)
+            pct_color = get_percentile_tier(top_pct)["bar_color"]
+            strengths, _ = get_player_strengths_and_weaknesses(p_row)
+            top_trait = strengths[0]["attribute"] if strengths else top_attr
+
+            card = dmc.Box(
+                [
+                    # Header: 4:5 portrait + Identity + Remove
+                    dmc.Group(
+                        [
+                            render_player_portrait(p_unique, width=56, height=70, aspect="4:5", radius=6),
+                            dmc.Stack(
+                                [
+                                    dmc.Group(
+                                        [
+                                            position_badge(pos),
+                                            dmc.Badge(
+                                                tier,
+                                                size="xs",
+                                                variant="light",
+                                                style={
+                                                    "backgroundColor": "rgba(255,255,255,0.04)",
+                                                    "color": tier_hex,
+                                                    "border": f"1px solid {BORDER}",
+                                                },
+                                            ),
+                                        ],
+                                        gap=6,
+                                    ),
+                                    dmc.Anchor(
+                                        p_name,
+                                        href=f"/player-profile?player={quote(p_name)}",
+                                        size="md",
+                                        fw=700,
+                                        c=TEXT,
+                                        underline="hover",
+                                        lh=1.2,
+                                    ),
+                                    dmc.Text(f"{club} · {comp}", size="xs", c=MUTED),
+                                    dmc.Text(f"{subrole} · {flag} Age {age} · {mins:,}'", size="11px", c=MUTED),
+                                ],
+                                gap=3,
+                                style={"flex": 1, "minWidth": 0},
+                            ),
+                            dmc.Button(
+                                "×",
+                                id={"type": "shortlist-remove-btn", "index": p_name},
+                                size="compact-xs",
+                                variant="subtle",
+                                color="red",
+                                attributes={"title": f"Remove {p_name} from shortlist"},
+                            ),
+                        ],
+                        gap="sm",
+                        align="flex-start",
+                        wrap="nowrap",
+                        mb="sm",
+                    ),
+
+                    # Peak Attribute Context Strip
+                    dmc.Group(
+                        [
+                            dmc.Text(f"Peak Trait: {top_trait}", size="xs", c=MUTED),
+                            dmc.Text(
+                                f"{top_pct:.0f}th pct" if top_trait == top_attr else f"{top_pct:.0f}th pct ({top_attr})",
+                                size="xs",
+                                fw=700,
+                                c=pct_color,
+                                style={"fontVariantNumeric": "tabular-nums"},
+                            ),
+                        ],
+                        justify="space-between",
+                        px="xs",
+                        py=6,
+                        mb="sm",
+                        style={"backgroundColor": ELEVATED, "borderRadius": "6px", "border": f"1px solid {BORDER}"},
+                    ),
+
+                    # Inline Tier & Note Editor
+                    dmc.Stack(
+                        [
+                            dmc.Select(
+                                id={"type": "shortlist-tier-edit", "index": p_name},
+                                label="Priority Tier",
+                                data=tier_select_data,
+                                value=tier if any(o["value"] == tier for o in tier_select_data) else "A-List Target",
+                                size="xs",
+                                allowDeselect=False,
+                            ),
+                            dmc.Textarea(
+                                id={"type": "shortlist-notes-edit", "index": p_name},
+                                label="Scouting Note",
+                                value=notes,
+                                placeholder="Add tactical note...",
+                                minRows=2,
+                                autosize=True,
+                                size="xs",
+                            ),
+                            dmc.Group(
+                                [
+                                    dmc.Group(
+                                        [
+                                            render_dossier_action_link(f"/player-profile?player={quote(p_name)}", label="Profile →"),
+                                            render_dossier_action_link(f"/player-comparison?player1={quote(p_name)}", label="Compare →"),
+                                        ],
+                                        gap="sm",
+                                    ),
+                                    dmc.Group(
+                                        [
+                                            dmc.Button(
+                                                "Report PDF",
+                                                id={"type": "shortlist-report-btn", "index": p_name},
+                                                size="compact-xs",
+                                                variant="outline",
+                                                color="lime",
+                                            ),
+                                            dmc.Button(
+                                                "Save Note",
+                                                id={"type": "shortlist-notes-save", "index": p_name},
+                                                size="compact-xs",
+                                                variant="default",
+                                                style={"borderColor": BORDER, "backgroundColor": ELEVATED, "color": ACCENT},
+                                            ),
+                                        ],
+                                        gap="xs",
+                                    ),
+                                ],
+                                justify="space-between",
+                                align="center",
+                            ),
+                        ],
+                        gap="xs",
+                    ),
+                ],
+                className="tl-card",
+                p="md",
+                style={"height": "100%"},
+            )
+
+            card_cols.append(dmc.GridCol(card, span={"base": 12, "md": 6, "lg": 4}))
+
+        return metrics_strip, dmc.Grid(card_cols, gap="md")
+
+    # TABLE VIEW
     thead = dmc.TableThead(
-        dmc.TableTr([
-            dmc.TableTh("CANDIDATE", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px"}),
-            dmc.TableTh("SQUAD / LEAGUE", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px"}),
-            dmc.TableTh("ROLE DNA", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px"}),
-            dmc.TableTh("AGE (MINUTES)", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px"}),
-            dmc.TableTh("PRIORITY TIER", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px"}),
-            dmc.TableTh("SCOUT INTELLIGENCE NOTES", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px"}),
-            dmc.TableTh("RECRUITMENT ACTIONS", style={"color": TEXT, "textAlign": "center", "fontSize": "10px", "letterSpacing": "0.6px"}),
-        ])
+        dmc.TableTr(
+            [
+                dmc.TableTh("Player"),
+                dmc.TableTh("Tier"),
+                dmc.TableTh("Unit & Sub-Role"),
+                dmc.TableTh("Club & League"),
+                dmc.TableTh("Peak Dimension", style={"textAlign": "right"}),
+                dmc.TableTh("Notes"),
+                dmc.TableTh("Actions", style={"textAlign": "right"}),
+            ]
+        )
     )
 
     rows = []
-    for entry, p in items:
-        p_name = p["Player"]
-        tier = entry.get("tier", "A-List Target")
-        tier_color = TIER_COLORS.get(tier, "emerald")
-        tier_badge = dmc.Badge(tier, color=tier_color, variant="light", size="xs")
-
-        pos_badge_color = "blue" if p["Pos"] == "DF" else "emerald" if p["Pos"] == "MF" else "orange"
-        notes = entry.get("notes", "No notes recorded.")
-        mins = float(p.get("Min", 0))
-
-        profile_url = f"/player-profile?player={p['Player_Unique']}"
-        compare_url = f"/player-comparison?player1={p['Player_Unique']}"
-
-        sample_pill = dmc.Badge(f"{int(mins)}m (Low)", color="orange", variant="outline", size="xs", style={"fontSize": "8.5px", "height": "14px", "padding": "0 3px", "marginLeft": "4px"}) if mins < SAMPLE_SIZE_THRESHOLD else None
+    for item, p_row in enriched:
+        p_name = item.get("player", p_row.get("Player", "Unknown"))
+        tier = item.get("tier", "A-List Target")
+        notes = item.get("notes", "")
+        tier_hex = _tier_color(tier)
+        pos = p_row.get("Pos", "MF")
+        subrole = p_row.get("SubRole", "Specialist")
+        club = p_row.get("Squad", "")
+        comp = clean_competition_name(p_row.get("Comp", ""))
+        top_attr, top_pct = _top_dimension(p_row)
+        pct_color = get_percentile_tier(top_pct)["bar_color"]
 
         rows.append(
-            dmc.TableTr([
-                dmc.TableTd([
-                    dcc.Link(
-                        dmc.Group([
-                            render_player_portrait(p["Player_Unique"], size=32, radius=4),
-                            dmc.Box([
-                                dmc.Group([
-                                    dmc.Text(p_name, fw=700, size="xs", style={"color": TEXT}, className="scout-candidate-name"),
-                                    *([sample_pill] if sample_pill else []),
-                                ], gap=4, align="center"),
-                                dmc.Text(f"Added {entry.get('added_at', '2024-25 Season')} • {p.get('Nation_Display', p['Nation_Clean'])}", size="10px", c="dimmed"),
-                            ]),
-                        ], gap="xs", align="center", wrap="nowrap"),
-                        href=profile_url,
-                        style={"textDecoration": "none", "color": "inherit"},
-                        className="scout-player-link",
-                    ),
-                ]),
-                dmc.TableTd([
-                    dmc.Text(p["Squad"], size="xs", fw=500, style={"color": TEXT}),
-                    dmc.Text(p.get("Comp_Clean", "Big 5"), size="10px", c="dimmed"),
-                ]),
-                dmc.TableTd([
-                    dmc.Badge(p["Pos"], color=pos_badge_color, variant="light", size="xs"),
-                    dmc.Text(p.get("SubRole", "Specialist"), size="10px", c="dimmed", mt=2),
-                ]),
-                dmc.TableTd(dmc.Text(f"Age {p['Age']} ({int(mins):,}m)", size="xs", c="dimmed", style={"fontVariantNumeric": "tabular-nums"})),
-                dmc.TableTd(tier_badge),
-                dmc.TableTd(
-                    dmc.Text(notes, size="xs", style={"color": TEXT, "lineHeight": 1.45, "maxWidth": "300px"})
-                ),
-                dmc.TableTd(
-                    dmc.Group([
-                        dcc.Link(
-                            dmc.Button("Dossier →", size="xs", variant="subtle", color="emerald"),
-                            href=profile_url,
-                            style={"textDecoration": "none"},
-                        ),
-                        dcc.Link(
-                            dmc.Button("Compare", size="xs", variant="subtle", color="gray"),
-                            href=compare_url,
-                            style={"textDecoration": "none", "color": "var(--scout-text-secondary)"},
-                        ),
-                        dmc.Button(
-                            "Remove",
-                            id={"type": "shortlist-remove-btn", "index": p_name},
+            dmc.TableTr(
+                [
+                    dmc.TableTd(render_candidate_cell(p_row, portrait_size=36, show_club=False, show_flag_age=True, aspect="4:5")),
+                    dmc.TableTd(
+                        dmc.Badge(
+                            tier,
                             size="xs",
-                            variant="subtle",
-                            color="red",
+                            variant="light",
+                            style={"backgroundColor": ELEVATED, "color": tier_hex, "border": f"1px solid {BORDER}"},
+                        )
+                    ),
+                    dmc.TableTd(
+                        dmc.Stack([position_badge(pos), dmc.Text(subrole, size="11px", c=MUTED)], gap=3)
+                    ),
+                    dmc.TableTd(
+                        dmc.Stack([dmc.Text(club, size="xs", fw=500, c=TEXT), dmc.Text(comp, size="11px", c=MUTED)], gap=1)
+                    ),
+                    dmc.TableTd(
+                        dmc.Stack(
+                            [
+                                dmc.Text(f"{top_pct:.0f}th", size="xs", fw=700, c=pct_color, style={"fontVariantNumeric": "tabular-nums"}),
+                                dmc.Text(top_attr, size="10px", c=MUTED),
+                            ],
+                            gap=0,
+                            align="flex-end",
                         ),
-                    ], gap=2, justify="center"),
-                    style={"textAlign": "center"},
-                ),
-            ])
+                        style={"textAlign": "right"},
+                    ),
+                    dmc.TableTd(
+                        dmc.Text(notes or "—", size="xs", c=MUTED, lineClamp=2, style={"maxWidth": "240px"})
+                    ),
+                    dmc.TableTd(
+                        dmc.Group(
+                            [
+                                render_dossier_action_link(f"/player-profile?player={quote(p_name)}", label="Profile →"),
+                                render_dossier_action_link(f"/player-comparison?player1={quote(p_name)}", label="Compare →"),
+                                dmc.Button(
+                                    "PDF",
+                                    id={"type": "shortlist-report-btn", "index": p_name},
+                                    size="compact-xs",
+                                    variant="outline",
+                                    color="lime",
+                                ),
+                                dmc.Button(
+                                    "×",
+                                    id={"type": "shortlist-remove-btn", "index": p_name},
+                                    size="compact-xs",
+                                    variant="subtle",
+                                    color="red",
+                                    attributes={"title": f"Remove {p_name} from watchlist"},
+                                ),
+                            ],
+                            gap=6,
+                            justify="flex-end",
+                            wrap="nowrap",
+                        ),
+                        style={"textAlign": "right"},
+                    ),
+                ]
+            )
         )
 
-    tbody = dmc.TableTbody(rows)
     table = dmc.Table(
-        [thead, tbody],
-        striped=True,
+        [thead, dmc.TableTbody(rows)],
+        striped=False,
         highlightOnHover=True,
-        withTableBorder=True,
-        style={"backgroundColor": PANEL, "fontSize": "12px", "borderColor": BORDER},
+        withTableBorder=False,
+        className="scout-compact-table scout-sticky-table",
+        style={"fontSize": "12px"},
     )
+    return metrics_strip, table
 
-    return metrics_grid, table
 
-
-# Export Shortlist Dossier to CSV
 @callback(
     Output("shortlist-download-csv", "data"),
     Input("shortlist-export-btn", "n_clicks"),
@@ -492,42 +812,58 @@ def update_shortlist_view(shortlist_data, search, filter_tier, filter_pos, filte
     prevent_initial_call=True,
 )
 def export_shortlist_dossier(n_clicks, shortlist_data):
-    if not shortlist_data:
+    if not n_clicks or not shortlist_data:
         return dash.no_update
 
     records = []
-    for entry in shortlist_data:
-        p = get_player_by_name(entry.get("player"))
-        if p is None:
+    for item in shortlist_data:
+        p_name = item.get("player")
+        p_row = get_player_by_name(p_name)
+        if p_row is None:
             continue
-        records.append({
-            "Player": p["Player"],
-            "Squad": p["Squad"],
-            "Competition": p.get("Comp_Clean", p["Comp"]),
-            "Position": p["Pos"],
-            "Tactical_SubRole": p.get("SubRole", "N/A"),
-            "Age": p["Age"],
-            "Minutes": p["Min"],
-            "Recruitment_Tier": entry.get("tier", "A-List Target"),
-            "Scout_Notes": entry.get("notes", ""),
-            "Finishing_Score": round(float(p["Finishing_Score"]), 1),
-            "Creativity_Score": round(float(p["Creativity_Score"]), 1),
-            "Passing_Score": round(float(p["Passing_Score"]), 1),
-            "Progression_Score": round(float(p["Progression_Score"]), 1),
-            "Defending_Score_pAdj": round(float(p["Defending_Score"]), 1),
-            "BallSecurity_Score": round(float(p["BallSecurity_Score"]), 1),
-            "Aerial_Score": round(float(p["Aerial_Score"]), 1),
-            "Goals": int(p.get("Gls", 0)),
-            "Assists": int(p.get("Ast", 0)),
-            "Expected_Goals_xG": round(float(p.get("xG", 0.0)), 2),
-            "Expected_Assists_xA": round(float(p.get("xA", 0.0)), 2),
-            "Finishing_Diff_G_minus_xG": round(float(p.get("G-xG", 0.0)), 2),
-            "Shot_Quality_npxG_per_Sh": round(float(p.get("npxG/Sh", 0.0)), 2),
-            "pAdj_Defending_Factor": round(float(p.get("pAdj_Factor", 1.0)), 2),
-        })
+        top_attr, top_pct = _top_dimension(p_row)
+        records.append(
+            {
+                "Player": p_row.get("Player"),
+                "Priority_Tier": item.get("tier"),
+                "Position": p_row.get("Pos"),
+                "Sub_Role": p_row.get("SubRole"),
+                "Cluster": p_row.get("Cluster_Name"),
+                "Squad": p_row.get("Squad"),
+                "Competition": clean_competition_name(p_row.get("Comp", "")),
+                "Age": int(p_row.get("Age", 0)),
+                "Minutes": int(p_row.get("Min", 0)),
+                "Peak_Attribute": top_attr,
+                "Peak_Percentile": round(top_pct, 1),
+                "Scouting_Notes": item.get("notes", ""),
+                "Added_Context": item.get("added_at", "2024-25 Season"),
+            }
+        )
 
     if not records:
         return dash.no_update
 
-    df_export = pd.DataFrame(records)
-    return dcc.send_data_frame(df_export.to_csv, "scout_recruitment_dossier_2024_25.csv", index=False)
+    export_df = pd.DataFrame(records)
+    return dcc.send_data_frame(export_df.to_csv, "scout_recruitment_dossier_2024_25.csv", index=False)
+
+
+@callback(
+    Output("shortlist-download-pdf", "data"),
+    Input({"type": "shortlist-report-btn", "index": ALL}, "n_clicks"),
+    prevent_initial_call=True,
+)
+def download_shortlist_player_pdf(n_clicks_list):
+    if not ctx.triggered or not any(n_clicks_list or []):
+        return dash.no_update
+    trig_val = ctx.triggered[0].get("value")
+    if not trig_val:
+        return dash.no_update
+    trig_id = ctx.triggered_id
+    if not isinstance(trig_id, dict):
+        return dash.no_update
+    target_player = trig_id.get("index")
+    if not target_player:
+        return dash.no_update
+    pdf_bytes = build_player_scouting_report_pdf(target_player)
+    safe_slug = "".join(ch if ch.isalnum() else "_" for ch in str(target_player)).strip("_").lower()
+    return dcc.send_bytes(pdf_bytes, f"touchline_scouting_report_{safe_slug}.pdf")

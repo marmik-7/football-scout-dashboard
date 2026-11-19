@@ -1,205 +1,177 @@
-import dash
-from dash import html, dcc, Input, Output, callback
-import dash_mantine_components as dmc
-import plotly.graph_objects as go
-import pandas as pd
+from urllib.parse import quote
 
-from app.utils.data_loader import load_data, load_cluster_summary
+import dash
+from dash import html, dcc, Input, Output, State, ALL, callback, ctx
+import dash_mantine_components as dmc
+
+from app.utils.data_loader import load_data, load_cluster_summary, get_cluster_profile
 from app.utils.styling import (
-    PANEL,
     BORDER,
     TEXT,
-    MUTED,
-    ACCENT,
-    POSITION_COLORS,
     CLUSTER_COLORS,
-    ATTRIBUTE_COLUMNS,
     create_page_header,
-    create_section_card,
-    get_percentile_tier,
+    create_workspace_band,
+    render_candidate_cell,
+    render_percentile_cell,
+    render_dossier_action_link,
 )
 from app.utils.charts import build_pca_cluster_scatter, build_cluster_dna_radar
-from app.utils.metric_definitions import get_sample_size_badge, SAMPLE_SIZE_THRESHOLD
 from app.utils.player_portraits import render_player_portrait
 
-dash.register_page(__name__, path="/playing-styles", name="Playing Styles", order=6)
+dash.register_page(__name__, path="/playing-styles", name="Playing Styles", title="Playing Styles — TOUCHLINE")
 
 df = load_data()
 summary_df = load_cluster_summary()
 
 
-# --------------------------------------------------
-# PAGE LAYOUT
-# --------------------------------------------------
-
 def layout():
     return dmc.Container(
         [
             create_page_header(
-                title="Tactical Playing Styles",
-                subtitle="Unsupervised machine learning archetypes. Spatial 2D projection and cluster DNA via K-Means clustering and PCA.",
-                badge_text="TACTICAL ARCHETYPES",
+                eyebrow="TACTICAL ARCHETYPES",
+                title="Playing Styles",
+                subtitle="Explore empirical K-Means player archetypes across Europe's Big 5 leagues, mapped in 2D Principal Component space.",
+                badge_text="K-MEANS · PCA",
             ),
 
-        # POSITION AND CLUSTER CONTROLS
-        create_section_card(
+            # SCOPE & PLAYER LOCATOR BAR
+            dmc.Box(
+                dmc.Grid(
+                    [
+                        dmc.GridCol(
+                            dmc.Select(
+                                id="styles-pos-select",
+                                data=[
+                                    {"label": "Forwards (FW)", "value": "FW"},
+                                    {"label": "Midfielders (MF)", "value": "MF"},
+                                    {"label": "Defenders (DF)", "value": "DF"},
+                                ],
+                                value="FW",
+                                size="xs",
+                                allowDeselect=False,
+                            ),
+                            span={"base": 12, "sm": 6, "lg": 3},
+                        ),
+                        dmc.GridCol(
+                            dmc.Select(
+                                id="styles-cluster-select",
+                                data=[
+                                    {"label": "All 4 Archetypes", "value": "ALL"},
+                                    {"label": "Archetype 0", "value": "0"},
+                                    {"label": "Archetype 1", "value": "1"},
+                                    {"label": "Archetype 2", "value": "2"},
+                                    {"label": "Archetype 3", "value": "3"},
+                                ],
+                                value="ALL",
+                                size="xs",
+                                allowDeselect=False,
+                            ),
+                            span={"base": 12, "sm": 6, "lg": 4},
+                        ),
+                        dmc.GridCol(
+                            dmc.Select(
+                                id="styles-player-locator",
+                                placeholder="Locate player in PCA space...",
+                                data=[{"label": "Locator: None (Show All)", "value": "NONE"}] + [
+                                    {"label": name, "value": name}
+                                    for name in sorted(df[df["Pos"] == "FW"]["Player"].unique())
+                                ],
+                                value="NONE",
+                                searchable=True,
+                                clearable=True,
+                                leftSection=html.Img(src="/assets/search.svg", alt="", style={"width": "13px", "height": "13px", "display": "block"}),
+                                leftSectionPointerEvents="none",
+                                className="scout-search-input",
+                                size="xs",
+                            ),
+                            span={"base": 12, "sm": 12, "lg": 5},
+                        ),
+                    ],
+                    gap="xs",
+                    align="center",
+                ),
+                className="scout-command-toolbar",
+                mb="sm",
+            ),
+
+            # INTERACTIVE ARCHETYPE CARDS
+            html.Div(id="styles-cards-container", style={"marginBottom": "18px"}),
+
+            # PCA PROJECTION + DNA RADAR
             dmc.Grid(
                 [
                     dmc.GridCol(
-                        dmc.Select(
-                            id="styles-pos-select",
-                            label="Position Cohort",
-                            data=[
-                                {"label": "Forwards (FW)", "value": "FW"},
-                                {"label": "Midfielders (MF)", "value": "MF"},
-                                {"label": "Defenders (DF)", "value": "DF"},
-                            ],
-                            value="FW",
-                            allowDeselect=False,
-                        ),
-                        span={"base": 12, "sm": 6, "md": 4},
-                    ),
-                    dmc.GridCol(
-                        dmc.Select(
-                            id="styles-cluster-select",
-                            label="Tactical Archetype Filter",
-                            data=[
-                                {"label": "All 4 Clusters", "value": "ALL"},
-                                {"label": "Cluster 0", "value": "0"},
-                                {"label": "Cluster 1", "value": "1"},
-                                {"label": "Cluster 2", "value": "2"},
-                                {"label": "Cluster 3", "value": "3"},
-                            ],
-                            value="ALL",
-                            allowDeselect=False,
-                        ),
-                        span={"base": 12, "sm": 6, "md": 4},
-                    ),
-                    dmc.GridCol(
-                        dmc.Select(
-                            id="styles-player-locator",
-                            label="Pinpoint Candidate in 2D Space",
-                            placeholder="Select candidate to plot beacon pin...",
-                            data=[{"label": "None (View All)", "value": "NONE"}] + [
-                                {"label": name, "value": name}
-                                for name in sorted(df[df["Pos"] == "FW"]["Player"].unique())
-                            ],
-                            value="NONE",
-                            searchable=True,
-                            clearable=True,
-                            leftSection=html.Img(
-                                src="/assets/search.svg",
-                                alt="Search",
-                                style={"width": "14px", "height": "14px", "display": "block", "opacity": 0.85},
+                        create_workspace_band(
+                            html.Div(
+                                dcc.Graph(
+                                    id="styles-pca-scatter",
+                                    config={"displayModeBar": False, "responsive": True},
+                                    responsive=True,
+                                    style={"height": "390px", "width": "100%"},
+                                ),
+                                className="scout-chart-container",
                             ),
-                            leftSectionPointerEvents="none",
-                            className="scout-search-input",
+                            kicker="2D SPATIAL PROJECTION",
+                            title="Principal Component Analysis (PCA)",
+                            subtitle="Attribute variance projection across Principal Component 1 and Principal Component 2",
+                            className="scout-surface-panel",
                         ),
-                        span={"base": 12, "md": 4},
+                        span={"base": 12, "lg": 7},
+                    ),
+                    dmc.GridCol(
+                        create_workspace_band(
+                            html.Div(
+                                dcc.Graph(
+                                    id="styles-dna-radar",
+                                    config={"displayModeBar": False, "responsive": True},
+                                    responsive=True,
+                                    style={"height": "390px", "width": "100%"},
+                                ),
+                                className="scout-chart-container",
+                            ),
+                            kicker="CENTROID SHAPE",
+                            title="Archetype DNA Radar",
+                            subtitle="7-axis empirical mean percentile profile per cluster",
+                            className="scout-surface-panel",
+                        ),
+                        span={"base": 12, "lg": 5},
                     ),
                 ],
-                gap="sm",
+                gap="md",
+                align="stretch",
+                mb="lg",
             ),
-            title="Archetype Scope & Locator",
-            subtitle="Select position peer group, filter specific playing style clusters, or pinpoint an individual player's coordinates",
-        ),
 
-        dmc.Space(h=16),
-
-        # CLUSTER KPI CARDS
-        html.Div(id="styles-cards-container"),
-
-        dmc.Space(h=16),
-
-        # VISUALIZATIONS: PCA SCATTER + RADAR DNA
-        dmc.Grid(
-            [
-                dmc.GridCol(
-                    create_section_card(
-                        dcc.Graph(
-                            id="styles-pca-scatter",
-                            config={"displayModeBar": False},
-                            responsive=True,
-                            style={"height": "400px", "width": "100%"},
+            # TABBED ROSTER & CLUSTER CENTROIDS TABLE
+            create_workspace_band(
+                dmc.Tabs(
+                    value="roster",
+                    children=[
+                        dmc.TabsList([
+                            dmc.TabsTab("Representative Roster (Top 12)", value="roster"),
+                            dmc.TabsTab("Cluster Centroids (7D Means)", value="centroids"),
+                        ]),
+                        dmc.TabsPanel(
+                            html.Div(id="styles-roster-table-container", className="scout-table-scroll"),
+                            value="roster",
+                            pt="sm",
                         ),
-                        title="Principal Component Analysis (PCA)",
-                        subtitle="2D projection of player attribute space highlighting spatial archetype clusters",
-                    ),
-                    span={"base": 12, "lg": 7},
-                ),
-                dmc.GridCol(
-                    create_section_card(
-                        dcc.Graph(
-                            id="styles-dna-radar",
-                            config={"displayModeBar": False},
-                            responsive=True,
-                            style={"height": "400px", "width": "100%"},
-                        ),
-                        title="Tactical DNA Archetype Radar",
-                        subtitle="Comparative mean fingerprint profiles across the 4 positional clusters",
-                    ),
-                    span={"base": 12, "lg": 5},
-                ),
-            ],
-            gap="md",
-        ),
-
-        dmc.Space(h=16),
-
-        # REPRESENTATIVE ROSTER TABLE (LAYER 1 CANDIDATE DISCOVERY)
-        create_section_card(
-            html.Div(id="styles-roster-table-container", style={"overflowX": "auto"}),
-            title="Archetype Player Roster & Representatives",
-            subtitle="Qualified candidates classified under the selected playing style archetype",
-        ),
-
-        dmc.Space(h=16),
-
-        # CLUSTER PROFILES COMPARISON TABLE (LAYER 3 PROGRESSIVE DISCLOSURE)
-        dmc.Accordion(
-            styles={
-                "item": {
-                    "backgroundColor": PANEL,
-                    "border": f"1px solid {BORDER}",
-                    "borderRadius": "6px",
-                    "marginBottom": "12px",
-                },
-                "control": {
-                    "color": TEXT,
-                    "padding": "12px 18px",
-                },
-                "panel": {
-                    "padding": "0px 18px 18px 18px",
-                    "overflowX": "auto",
-                },
-            },
-            children=[
-                dmc.AccordionItem(
-                    [
-                        dmc.AccordionControl(
-                            dmc.Group([
-                                dmc.Text("Cluster Attribute Means Matrix", fw=700, size="sm", style={"color": TEXT}),
-                                dmc.Badge("Reference Matrix", color="gray", variant="light", size="xs"),
-                                dmc.Text("Mean percentile scores across all 7 tactical dimensions for each identified cluster", size="xs", c="dimmed"),
-                            ], gap="xs")
-                        ),
-                        dmc.AccordionPanel(
-                            html.Div(id="styles-summary-table-container")
+                        dmc.TabsPanel(
+                            html.Div(id="styles-summary-table-container", className="scout-table-scroll"),
+                            value="centroids",
+                            pt="sm",
                         ),
                     ],
-                    value="cluster-matrix",
-                )
-            ],
-        ),
-    ],
-    fluid=True,
-    p=0,
-)
+                ),
+                kicker="ARCHETYPE LEDGER",
+                title="Classified Players & Centroids",
+                subtitle="Filter by any archetype above to inspect top representatives and 7-dimension mean scores.",
+            ),
+        ],
+        fluid=True,
+        p=0,
+    )
 
-
-# --------------------------------------------------
-# CALLBACKS
-# --------------------------------------------------
 
 @callback(
     Output("styles-player-locator", "data"),
@@ -207,12 +179,29 @@ def layout():
     Input("styles-pos-select", "value"),
 )
 def update_locator_dropdown(pos):
-    pos = pos or "FW"
     pos_players = sorted(df[df["Pos"] == pos]["Player"].unique())
-    options = [{"label": "None (View All)", "value": "NONE"}] + [
+    options = [{"label": "Locator: None (Show All)", "value": "NONE"}] + [
         {"label": name, "value": name} for name in pos_players
     ]
     return options, "NONE"
+
+
+@callback(
+    Output("styles-cluster-select", "value"),
+    Input({"type": "style-cluster-btn", "index": ALL}, "n_clicks"),
+    State("styles-cluster-select", "value"),
+    prevent_initial_call=True,
+)
+def select_cluster_from_card(clicks, current_cluster):
+    if not ctx.triggered or not any(clicks):
+        return dash.no_update
+    trig_id = ctx.triggered_id
+    if isinstance(trig_id, dict) and "index" in trig_id:
+        clicked_idx = str(trig_id["index"])
+        if str(current_cluster) == clicked_idx:
+            return "ALL"
+        return clicked_idx
+    return dash.no_update
 
 
 @callback(
@@ -227,14 +216,9 @@ def update_locator_dropdown(pos):
     Input("theme-store", "data"),
 )
 def update_playing_styles(pos, cluster_filter, locator_player="NONE", theme="dark", scout_analyst_mode="scout", *args, **kwargs):
-    # Support backward compatibility if called with positional scout_analyst_mode
     if args and isinstance(args[0], str) and args[0] in ["dark", "light"]:
         theme = args[0]
-    elif theme not in ["dark", "light"] and args:
-        theme = args[0]
     theme = theme or "dark"
-    if theme not in ["dark", "light"]:
-        theme = "dark"
     if not pos:
         pos = "FW"
 
@@ -242,134 +226,150 @@ def update_playing_styles(pos, cluster_filter, locator_player="NONE", theme="dar
     pos_players = df[df["Pos"] == pos]
     total_pos_players = len(pos_players)
 
-    # 1. Cluster KPI Cards
+    # 1. Interactive Football-First Archetype Cards
     cards = []
-    for idx, r in sub_summary.iterrows():
+    for _, r in sub_summary.iterrows():
         c_id = int(r["PlayingStyle_Cluster"])
-        c_name = r["Cluster_Name"]
+        prof = get_cluster_profile(pos, c_id)
+        c_name = prof["name"]
         c_count = int(r["Player_Count"])
         c_pct = (c_count / total_pos_players) * 100.0
         color = CLUSTER_COLORS[c_id % len(CLUSTER_COLORS)]
-
         is_selected = cluster_filter != "ALL" and str(cluster_filter) == str(c_id)
+        is_dimmed = cluster_filter != "ALL" and str(cluster_filter) != str(c_id)
 
-        # Identify top 2 highest mean attributes for this cluster
         attr_means = {
-            "Finishing": r["Finishing"],
-            "Creativity": r["Creativity"],
-            "Passing": r["Passing"],
-            "Progression": r["Progression"],
-            "Defending": r["Defending"],
-            "Security": r["BallSecurity"],
-            "Aerial": r["Aerial"],
+            "Finishing": float(r["Finishing"]),
+            "Creativity": float(r["Creativity"]),
+            "Passing": float(r["Passing"]),
+            "Progression": float(r["Progression"]),
+            "Defending": float(r["Defending"]),
+            "Security": float(r["BallSecurity"]),
+            "Aerial": float(r["Aerial"]),
         }
         top_2 = sorted(attr_means.items(), key=lambda x: x[1], reverse=True)[:2]
-        traits_str = f"Signature Traits: {top_2[0][0]} ({top_2[0][1]:.1f}) • {top_2[1][0]} ({top_2[1][1]:.1f})"
 
-        # Identify top recognizable anchors
-        top_anchors = pos_players[pos_players["PlayingStyle_Cluster"] == c_id].sort_values("Min", ascending=False)["Player"].head(3).tolist()
+        anchor_df = pos_players[pos_players["PlayingStyle_Cluster"] == c_id].sort_values("Min", ascending=False).head(3)
+        top_anchors = anchor_df["Player"].tolist()
         anchors_str = "Anchors: " + ", ".join(top_anchors) if top_anchors else ""
+
+        card_cls = "scout-archetype-card"
+        if is_selected:
+            card_cls += " scout-archetype-card--active"
+        elif is_dimmed:
+            card_cls += " scout-archetype-card--dimmed"
+
+        portrait_chips = dmc.Group(
+            [
+                render_player_portrait(ar["Player_Unique"], width=28, height=35, radius=4)
+                for _, ar in anchor_df.iterrows()
+            ],
+            gap=4,
+            mt=6,
+            wrap="nowrap",
+        )
 
         cards.append(
             dmc.GridCol(
-                dmc.Box(
+                html.Button(
                     [
                         dmc.Group([
                             dmc.Group([
                                 html.Span("●", style={"color": color, "fontSize": "12px", "lineHeight": 1}),
-                                dmc.Text(f"CLUSTER {c_id}", size="10px", fw=700, c="dimmed", style={"letterSpacing": "0.6px"}),
+                                dmc.Text(f"STYLE {c_id + 1}", size="10px", fw=700, c="var(--tl-text-muted)", style={"letterSpacing": "0.06em"}),
                             ], gap=6),
-                            dmc.Text(f"{c_count} players ({c_pct:.1f}%)", size="10px", c="dimmed", style={"fontVariantNumeric": "tabular-nums"}),
-                        ], justify="space-between"),
-                        dmc.Title(c_name, order=4, c="var(--scout-text-primary)", mt=4, style={"fontSize": "15px"}),
-                        dmc.Text(traits_str, size="10px", c="var(--scout-text-secondary)", mt=4),
-                        dmc.Text(anchors_str, size="9.5px", c="var(--scout-text-muted)", mt=2, lineClamp=1),
+                            dmc.Text(f"{c_count} ({c_pct:.1f}%)", size="11px", fw=600, c="var(--tl-text-secondary)", style={"fontVariantNumeric": "tabular-nums"}),
+                        ], justify="space-between", w="100%"),
+                        dmc.Text(
+                            c_name,
+                            c="var(--tl-text-primary)",
+                            mt=5,
+                            fw=700,
+                            style={"fontSize": "14.5px", "letterSpacing": "-0.01em", "lineHeight": 1.25},
+                        ),
+                        dmc.Text(
+                            prof["summary"],
+                            size="11px",
+                            c="var(--tl-text-muted)",
+                            mt=4,
+                            lineClamp=2,
+                            style={"lineHeight": 1.4},
+                        ),
+                        dmc.Group([
+                            dmc.Badge(f"{top_2[0][0]} {top_2[0][1]:.0f}", size="xs", variant="light", color="lime"),
+                            dmc.Badge(f"{top_2[1][0]} {top_2[1][1]:.0f}", size="xs", variant="outline", color="gray"),
+                        ], gap=5, mt=8),
+                        portrait_chips,
+                        dmc.Text(anchors_str, size="10.5px", c="var(--tl-text-muted)", mt=5, lineClamp=1),
                     ],
+                    id={"type": "style-cluster-btn", "index": c_id},
+                    type="button",
+                    n_clicks=0,
+                    className=card_cls,
                     style={
-                        "backgroundColor": "var(--scout-surface-secondary)",
-                        "border": f"1px solid {color if is_selected else BORDER}",
-                        "borderTop": f"2px solid {color}",
-                        "borderRadius": "4px",
-                        "padding": "12px 14px",
+                        "borderTop": f"3px solid {color}",
+                        "borderColor": color if is_selected else BORDER,
                     },
                 ),
                 span={"base": 12, "sm": 6, "lg": 3},
             )
         )
 
-    guide_banner = dmc.Box(
+    guide_banner = dmc.Group(
         [
             dmc.Group([
-                dmc.Text(f"EMPIRICAL {pos} TACTICAL ARCHETYPES (DATA-SUPPORTED)", size="10.5px", fw=800, c="teal", style={"letterSpacing": "0.8px"}),
-                dmc.Badge(
-                    "ANALYST VIEW" if scout_analyst_mode == "analyst" else f"{pos} CLUSTERS",
-                    color="indigo" if scout_analyst_mode == "analyst" else "teal",
-                    variant="light",
-                    size="xs",
-                ),
-            ], justify="space-between", align="center", mb="xs"),
-            dmc.Text(
-                f"The 4 {pos} playing styles below are derived through unsupervised K-Means clustering across 7 standardized match dimensions. "
-                "Archetypes describe observed feature distributions and tactical roles directly from match event data, without imposing artificial axis definitions.",
-                size="11px",
-                c="var(--scout-text-secondary)",
-                style={"lineHeight": 1.45},
+                dmc.Text(f"EMPIRICAL {pos} TACTICAL ARCHETYPES", size="10.5px", fw=700, c="var(--tl-accent)", style={"letterSpacing": "0.08em"}),
+                dmc.Text("Click any archetype card to highlight in PCA space and filter the roster below", size="11.5px", c="var(--tl-text-muted)"),
+            ], gap="xs", wrap="wrap"),
+            dmc.Badge(
+                "ANALYST VIEW" if scout_analyst_mode == "analyst" else f"{pos} ARCHETYPES · {total_pos_players} PLAYERS",
+                color="lime",
+                variant="light",
+                size="xs",
             ),
         ],
-        style={
-            "backgroundColor": "var(--scout-surface-secondary)",
-            "border": f"1px solid {BORDER}",
-            "borderLeft": "3px solid #10B981",
-            "borderRadius": "4px",
-            "padding": "10px 14px",
-            "marginBottom": "12px",
-        },
+        justify="space-between",
+        align="center",
+        mb="xs",
     )
 
     cards_container = html.Div([
         guide_banner,
-        dmc.Grid(cards, gap="md"),
+        dmc.Grid(cards, gap="sm", align="stretch"),
     ])
 
-    # 2. PCA Scatter Plot with Optional Candidate Highlight Pin
+    # 2. PCA Scatter Plot & DNA Radar
     pca_fig = build_pca_cluster_scatter(
         df,
         pos=pos,
         selected_cluster=cluster_filter,
         highlight_player=locator_player,
-        height=400,
+        height=390,
         theme=theme,
+        show_legend=False,
     )
+    radar_fig = build_cluster_dna_radar(summary_df, pos=pos, height=390, theme=theme, show_legend=False)
 
-    # 3. Cluster DNA Radar
-    radar_fig = build_cluster_dna_radar(summary_df, pos=pos, height=400, theme=theme)
-
-    # 4. Cluster Summary Means Table
+    # 3. Cluster Summary Means Matrix
     thead_summary = dmc.TableThead(
         dmc.TableTr([
-            dmc.TableTh("CLUSTER", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px", "width": "110px"}),
-            dmc.TableTh("ARCHETYPE NAME", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px"}),
-            dmc.TableTh("PLAYERS", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px"}),
-            dmc.TableTh("FINISHING", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px", "textAlign": "right"}),
-            dmc.TableTh("CREATIVITY", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px", "textAlign": "right"}),
-            dmc.TableTh("PASSING", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px", "textAlign": "right"}),
-            dmc.TableTh("PROGRESSION", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px", "textAlign": "right"}),
-            dmc.TableTh("DEFENDING", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px", "textAlign": "right"}),
-            dmc.TableTh("SECURITY", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px", "textAlign": "right"}),
-            dmc.TableTh("AERIAL", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px", "textAlign": "right"}),
+            dmc.TableTh("CLUSTER", style={"minWidth": "90px"}),
+            dmc.TableTh("ARCHETYPE NAME", style={"minWidth": "175px"}),
+            dmc.TableTh("PLAYERS"),
+            dmc.TableTh("FINISHING", style={"textAlign": "right"}),
+            dmc.TableTh("CREATIVITY", style={"textAlign": "right"}),
+            dmc.TableTh("PASSING", style={"textAlign": "right"}),
+            dmc.TableTh("PROGRESSION", style={"textAlign": "right"}),
+            dmc.TableTh("DEFENDING", style={"textAlign": "right"}),
+            dmc.TableTh("SECURITY", style={"textAlign": "right"}),
+            dmc.TableTh("AERIAL", style={"textAlign": "right"}),
         ])
     )
 
     summary_rows = []
-    for idx, r in sub_summary.iterrows():
+    for _, r in sub_summary.iterrows():
         c_id = int(r["PlayingStyle_Cluster"])
         color = CLUSTER_COLORS[c_id % len(CLUSTER_COLORS)]
-
-        def fmt_cell(val):
-            v = float(val)
-            tier = get_percentile_tier(v)
-            return dmc.TableTd(dmc.Text(f"{v:.1f}", fw=600, size="xs", style={"color": tier["color"], "fontVariantNumeric": "tabular-nums", "textAlign": "right"}))
-
         summary_rows.append(
             dmc.TableTr([
                 dmc.TableTd(
@@ -378,107 +378,95 @@ def update_playing_styles(pos, cluster_filter, locator_player="NONE", theme="dar
                         dmc.Text(f"Cluster {c_id}", size="xs", fw=600, style={"color": TEXT}),
                     ], gap=6)
                 ),
-                dmc.TableTd(dmc.Text(r["Cluster_Name"], fw=600, size="xs", style={"color": TEXT})),
+                dmc.TableTd(dmc.Text(r["Cluster_Name"], fw=600, size="xs", style={"color": TEXT, "whiteSpace": "nowrap"})),
                 dmc.TableTd(dmc.Text(str(int(r["Player_Count"])), size="xs", c="dimmed", style={"fontVariantNumeric": "tabular-nums"})),
-                fmt_cell(r["Finishing"]),
-                fmt_cell(r["Creativity"]),
-                fmt_cell(r["Passing"]),
-                fmt_cell(r["Progression"]),
-                fmt_cell(r["Defending"]),
-                fmt_cell(r["BallSecurity"]),
-                fmt_cell(r["Aerial"]),
+                render_percentile_cell(r["Finishing"], show_bar=True),
+                render_percentile_cell(r["Creativity"], show_bar=True),
+                render_percentile_cell(r["Passing"], show_bar=True),
+                render_percentile_cell(r["Progression"], show_bar=True),
+                render_percentile_cell(r["Defending"], show_bar=True),
+                render_percentile_cell(r["BallSecurity"], show_bar=True),
+                render_percentile_cell(r["Aerial"], show_bar=True),
             ])
         )
 
     summary_table = dmc.Table(
         [thead_summary, dmc.TableTbody(summary_rows)],
-        striped=True,
+        striped=False,
         highlightOnHover=True,
-        withTableBorder=True,
-        style={"backgroundColor": PANEL, "fontSize": "12px", "borderColor": BORDER},
+        withTableBorder=False,
+        className="scout-compact-table scout-sticky-table",
+        style={"fontSize": "12px"},
     )
 
-    # 5. Roster Table for Cluster
+    # 4. Roster Table
     roster_df = pos_players.copy()
     if cluster_filter != "ALL":
         c_num = int(cluster_filter)
         roster_df = roster_df[roster_df["PlayingStyle_Cluster"] == c_num]
 
-    roster_df = roster_df.sort_values("Min", ascending=False).head(25)
+    roster_df = roster_df.sort_values("Min", ascending=False).head(12)
 
     thead_roster = dmc.TableThead(
         dmc.TableTr([
-            dmc.TableTh("PLAYER", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px"}),
-            dmc.TableTh("SQUAD", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px"}),
-            dmc.TableTh("ARCHETYPE", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px"}),
-            dmc.TableTh("MINUTES", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px"}),
-            dmc.TableTh("G+A", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px"}),
-            dmc.TableTh("FIN", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px", "textAlign": "right"}),
-            dmc.TableTh("CRE", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px", "textAlign": "right"}),
-            dmc.TableTh("PAS", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px", "textAlign": "right"}),
-            dmc.TableTh("PRG", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px", "textAlign": "right"}),
-            dmc.TableTh("DEF", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px", "textAlign": "right"}),
-            dmc.TableTh("SEC", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px", "textAlign": "right"}),
-            dmc.TableTh("AER", style={"color": TEXT, "fontSize": "10px", "letterSpacing": "0.6px", "textAlign": "right"}),
-            dmc.TableTh("ACTION", style={"color": TEXT, "textAlign": "center", "fontSize": "10px", "letterSpacing": "0.6px"}),
+            dmc.TableTh("PLAYER"),
+            dmc.TableTh("CLUB"),
+            dmc.TableTh("ARCHETYPE", style={"minWidth": "175px"}),
+            dmc.TableTh("MIN"),
+            dmc.TableTh("G+A"),
+            dmc.TableTh("FIN", style={"textAlign": "right"}),
+            dmc.TableTh("CRE", style={"textAlign": "right"}),
+            dmc.TableTh("PAS", style={"textAlign": "right"}),
+            dmc.TableTh("PRG", style={"textAlign": "right"}),
+            dmc.TableTh("DEF", style={"textAlign": "right"}),
+            dmc.TableTh("SEC", style={"textAlign": "right"}),
+            dmc.TableTh("AER", style={"textAlign": "right"}),
+            dmc.TableTh("PROFILE", style={"textAlign": "center"}),
         ])
     )
 
     roster_rows = []
     for _, r in roster_df.iterrows():
         c_id = int(r["PlayingStyle_Cluster"])
-        color = CLUSTER_COLORS[c_id % len(CLUSTER_COLORS)]
-        profile_url = f"/player-profile?player={r['Player_Unique']}"
+        c_color = CLUSTER_COLORS[c_id % len(CLUSTER_COLORS)]
+        profile_url = f"/player-profile?player={quote(str(r['Player_Unique']))}"
         ga = int(r.get("Gls", 0) + r.get("Ast", 0))
         mins = float(r.get("Min", 0))
-        sample_pill = dmc.Badge(f"{int(mins)}m (Low)", color="orange", variant="outline", size="xs", style={"fontSize": "8.5px", "height": "14px", "padding": "0 3px"}) if mins < SAMPLE_SIZE_THRESHOLD else None
+        style_full = r.get("PlayingStyle_Name", f"Cluster {c_id}")
 
         roster_rows.append(
             dmc.TableTr([
+                dmc.TableTd(render_candidate_cell(r, portrait_size=34, show_club=False, show_flag_age=False)),
                 dmc.TableTd([
+                    dmc.Text(r["Squad"], size="xs", fw=600, c="var(--tl-text-primary)"),
+                    dmc.Text(r.get("Nation_Display", r["Nation_Clean"]), size="10.5px", c="dimmed", mt=1),
+                ]),
+                dmc.TableTd(
                     dmc.Group([
-                        render_player_portrait(r["Player_Unique"], size=32, radius=4),
-                        dmc.Box([
-                            dmc.Group([
-                                dmc.Text(r["Player"], fw=600, size="xs", style={"color": TEXT}),
-                                *([sample_pill] if sample_pill else []),
-                            ], gap=4, align="center"),
-                        ]),
-                    ], gap="xs", align="center", wrap="nowrap"),
-                ]),
-                dmc.TableTd([
-                    dmc.Text(r["Squad"], size="xs", c="var(--scout-text-primary)"),
-                    dmc.Text(r.get("Nation_Display", r["Nation_Clean"]), size="10px", c="dimmed", mt=1),
-                ]),
-                dmc.TableTd(
-                    dmc.Badge(r.get("PlayingStyle_Name", f"Cluster {c_id}"), color="gray", variant="light", size="xs")
+                        html.Span("●", style={"color": c_color, "fontSize": "11px", "lineHeight": 1, "flexShrink": 0}),
+                        dmc.Text(style_full, size="xs", fw=600, c="var(--tl-text-primary)", style={"whiteSpace": "nowrap"}),
+                    ], gap=6, wrap="nowrap")
                 ),
-                dmc.TableTd(dmc.Text(f"{r['Min']:,}m", size="xs", c="dimmed", style={"fontVariantNumeric": "tabular-nums"})),
-                dmc.TableTd(dmc.Text(str(ga), size="xs", fw=600, style={"color": TEXT, "fontVariantNumeric": "tabular-nums"})),
-                dmc.TableTd(dmc.Text(f"{r['Finishing_Score']:.1f}", size="xs", fw=600, style={"color": get_percentile_tier(r['Finishing_Score'])["color"], "fontVariantNumeric": "tabular-nums", "textAlign": "right"})),
-                dmc.TableTd(dmc.Text(f"{r['Creativity_Score']:.1f}", size="xs", fw=600, style={"color": get_percentile_tier(r['Creativity_Score'])["color"], "fontVariantNumeric": "tabular-nums", "textAlign": "right"})),
-                dmc.TableTd(dmc.Text(f"{r['Passing_Score']:.1f}", size="xs", fw=600, style={"color": get_percentile_tier(r['Passing_Score'])["color"], "fontVariantNumeric": "tabular-nums", "textAlign": "right"})),
-                dmc.TableTd(dmc.Text(f"{r['Progression_Score']:.1f}", size="xs", fw=600, style={"color": get_percentile_tier(r['Progression_Score'])["color"], "fontVariantNumeric": "tabular-nums", "textAlign": "right"})),
-                dmc.TableTd(dmc.Text(f"{r['Defending_Score']:.1f}", size="xs", fw=600, style={"color": get_percentile_tier(r['Defending_Score'])["color"], "fontVariantNumeric": "tabular-nums", "textAlign": "right"})),
-                dmc.TableTd(dmc.Text(f"{r.get('BallSecurity_Score', 50.0):.1f}", size="xs", fw=600, style={"color": get_percentile_tier(r.get('BallSecurity_Score', 50.0))["color"], "fontVariantNumeric": "tabular-nums", "textAlign": "right"})),
-                dmc.TableTd(dmc.Text(f"{r.get('Aerial_Score', 50.0):.1f}", size="xs", fw=600, style={"color": get_percentile_tier(r.get('Aerial_Score', 50.0))["color"], "fontVariantNumeric": "tabular-nums", "textAlign": "right"})),
-                dmc.TableTd(
-                    dcc.Link(
-                        dmc.Button("Dossier →", size="xs", variant="subtle", color="emerald"),
-                        href=profile_url,
-                        style={"textDecoration": "none"},
-                    ),
-                    style={"textAlign": "center"},
-                ),
+                dmc.TableTd(dmc.Text(f"{int(mins):,}m", size="xs", c="dimmed", style={"fontVariantNumeric": "tabular-nums"})),
+                dmc.TableTd(dmc.Text(str(ga), size="xs", fw=700, style={"color": TEXT, "fontVariantNumeric": "tabular-nums"})),
+                render_percentile_cell(r["Finishing_Score"], show_bar=True),
+                render_percentile_cell(r["Creativity_Score"], show_bar=True),
+                render_percentile_cell(r["Passing_Score"], show_bar=True),
+                render_percentile_cell(r["Progression_Score"], show_bar=True),
+                render_percentile_cell(r["Defending_Score"], show_bar=True),
+                render_percentile_cell(r.get("BallSecurity_Score", 50.0), show_bar=True),
+                render_percentile_cell(r.get("Aerial_Score", 50.0), show_bar=True),
+                dmc.TableTd(render_dossier_action_link(profile_url), style={"textAlign": "center"}),
             ])
         )
 
     roster_table = dmc.Table(
         [thead_roster, dmc.TableTbody(roster_rows)],
-        striped=True,
+        striped=False,
         highlightOnHover=True,
-        withTableBorder=True,
-        style={"backgroundColor": PANEL, "fontSize": "12px", "borderColor": BORDER},
+        withTableBorder=False,
+        className="scout-compact-table scout-sticky-table",
+        style={"fontSize": "12px"},
     )
 
     return cards_container, pca_fig, radar_fig, summary_table, roster_table

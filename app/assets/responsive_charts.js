@@ -16,10 +16,16 @@
         var svgWidth = parseFloat(svg.getAttribute("width") || "0");
         var containerWidth = container.clientWidth;
 
-        // If Plotly rendered wider than its card container (e.g. during AppShell breakpoint transition),
-        // nudge the .dash-graph width so Dash's internal ResizeSensor invokes Plotly.Plots.resize().
+        // If Plotly rendered at wrong/zero width (e.g. hidden TabsPanel or breakpoint transition),
+        // nudge .dash-graph and invoke Plotly.Plots.resize() directly when container becomes visible.
         if (Math.abs(svgWidth - containerWidth) > 4 && !pendingNudge.has(graph)) {
             pendingNudge.add(graph);
+            var plotNode = container.querySelector(".js-plotly-plot");
+            if (window.Plotly && window.Plotly.Plots && plotNode) {
+                try {
+                    window.Plotly.Plots.resize(plotNode);
+                } catch (_err) {}
+            }
             graph.style.width = Math.max(100, containerWidth - 1) + "px";
             requestAnimationFrame(function () {
                 setTimeout(function () {

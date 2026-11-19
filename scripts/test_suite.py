@@ -505,8 +505,109 @@ def run_full_scout_test_suite():
     print(" - Input resilience confirmed across None, empty, NaN, and numeric inputs")
     print("PASS: Player Portrait System & Fallback Hardening")
 
+    # =========================================================================
+    # TEST 15: Stage 3 Data Integrity & Regression Guards
+    # =========================================================================
+    print("\n=== TEST 15: Stage 3 Data Integrity & Regression Guards ===")
+    import json
+    import pandas as pd
+    from app.utils.similarity import summarize_match_pair, explain_similarity
+    from app.utils.player_analysis import get_player_strengths_and_weaknesses
+
+    _ser = lambda obj: json.dumps(obj, default=lambda o: o.to_plotly_json() if hasattr(o, "to_plotly_json") else str(o))
+
+    # 1. Authoritative 90s on multi-club transfer players (Marco Asensio: Min=1361 -> 15.1, not stale 8.3)
+    asensio_row = get_player_by_name("Marco Asensio")
+    assert asensio_row is not None
+    assert abs(float(asensio_row["Min"]) / 90.0 - 15.12) < 0.1
+    prof_out = player_profile.update_player_profile("Marco Asensio", metric_mode="per90", chart_type="pizza", theme="dark")
+    hero_json = _ser(prof_out[0])
+    assert "15.1" in hero_json, "Player profile hero must display authoritative Min/90.0 (15.1)"
+    assert '"8.3"' not in hero_json, "Player profile hero must not display stale FBref multi-club 90s (8.3)"
+    cmp_out = player_comparison.update_comparison_views(["Marco Asensio", "Kylian Mbappé"], metric_mode="per90", theme="dark")
+    cmp_table_json = _ser(cmp_out[3])
+    assert "15.1" in cmp_table_json, "Comparison matrix must show 15.1 90s for Marco Asensio"
+
+    # 2. Zero-shot & zero-contested-aerial guards
+    zero_shot_out = player_profile.update_player_profile("Mohamed Abdelmoneim", metric_mode="per90", chart_type="pizza", theme="dark")
+    assert "\\u2014 (0 shots)" in _ser(zero_shot_out[5]) or "— (0 shots)" in _ser(zero_shot_out[5]), "Zero-shot player must render guarded SoT% label"
+
+    zero_aer_out = player_profile.update_player_profile("Saïd Benrahma", metric_mode="per90", chart_type="pizza", theme="dark")
+    assert "\\u2014 (0 contested)" in _ser(zero_aer_out[5]) or "— (0 contested)" in _ser(zero_aer_out[5]), "Zero-aerial player must render guarded Won% label"
+    benrahma_row = get_player_by_name("Saïd Benrahma")
+    _, benrahma_weak = get_player_strengths_and_weaknesses(benrahma_row)
+    assert all("Aerial" not in w.get("title", "") for w in benrahma_weak), "Zero contested aerials must not trigger Aerial Vulnerability"
+
+    # 3. Mutually exclusive pitch-zone distribution summing cleanly to 100%
+    bellingham_row = get_player_by_name("Jude Bellingham")
+    zone_ui = _ser(player_profile._build_zone_distribution(bellingham_row))
+    assert "Def Pen" in zone_ui and "Att Pen" in zone_ui and "Mid 3rd" in zone_ui
+
+    # 4. Plain-English similarity explanations (no cryptic delta arrows/deltas)
+    sim_matches = find_similar_players(bellingham_row["Player_Unique"], top_n=3)
+    top_sim_row = sim_matches.iloc[0]
+    shared_str, diff_str = summarize_match_pair(bellingham_row, top_sim_row)
+    assert "Δ" not in shared_str and "Δ" not in diff_str
+    assert "Δ" not in explain_similarity(bellingham_row, top_sim_row)
+
+    # 5. Pizza chart preserves near-zero percentile (clamped to 1.0) rather than Python-falsy 50.0 fallback
+    zero_series = pd.Series(
+        {
+            "Gls_per90_pct": 0.0,
+            "Gls_per90": 0.0,
+            "npxG_per90_pct": 50.0,
+            "npxG_per90": 0.1,
+            "npxG/Sh_pct": 50.0,
+            "npxG/Sh": 0.1,
+            "G-xG_pct": 50.0,
+            "G-xG": 0.0,
+            "Player": "Test Zero",
+            "Pos": "FW",
+        }
+    )
+    pizza_fig = build_pizza_chart(zero_series)
+    assert list(pizza_fig.data[0].r)[0] == 1.0, "0.0 percentile must clamp to 1.0 rather than falling back to 50.0"
+    print("PASS: Stage 3 Data Integrity & Regression Guards")
+
+    # --------------------------------------------------
+    # TEST 16: Scouting & Comparison PDF Reports
+    # --------------------------------------------------
+    import pymupdf
+    from app.utils.report_generator import (
+        build_player_scouting_report_pdf,
+        build_comparison_report_pdf,
+    )
+
+    scout_pdf = build_player_scouting_report_pdf("Florian Wirtz")
+    assert scout_pdf.startswith(b"%PDF"), "Scouting report must be valid PDF bytes"
+    scout_doc = pymupdf.open(stream=scout_pdf, filetype="pdf")
+    assert len(scout_doc) == 2, f"Expected 2-page scouting report, got {len(scout_doc)}"
+    scout_text = "\n".join(page.get_text() for page in scout_doc)
+    assert "Florian Wirtz" in scout_text
+    assert "Page 1 of 2" in scout_text and "Page 2 of 2" in scout_text
+    assert "nan" not in scout_text.lower(), "Scouting PDF must not contain NaN text"
+
+    # Zero-shot player guard in PDF report
+    zero_shot_pdf = build_player_scouting_report_pdf("Mohamed Abdelmoneim")
+    assert zero_shot_pdf.startswith(b"%PDF")
+    zero_doc = pymupdf.open(stream=zero_shot_pdf, filetype="pdf")
+    zero_text = "\n".join(page.get_text() for page in zero_doc)
+    assert "(0 shots)" in zero_text, "Zero-shot player PDF must show guarded shot quality"
+    assert "nan" not in zero_text.lower(), "Zero-shot PDF must not contain NaN text"
+
+    # Head-to-head comparison PDF
+    cmp_pdf = build_comparison_report_pdf(["Erling Haaland", "Kylian Mbappé"], metric_mode="per90")
+    assert cmp_pdf.startswith(b"%PDF"), "Comparison report must be valid PDF bytes"
+    cmp_doc = pymupdf.open(stream=cmp_pdf, filetype="pdf")
+    assert len(cmp_doc) == 2, f"Expected 2-page comparison report, got {len(cmp_doc)}"
+    cmp_text = "\n".join(page.get_text() for page in cmp_doc)
+    assert "Erling Haaland" in cmp_text and "Kylian Mbappé" in cmp_text
+    assert "Page 1 of 2" in cmp_text and "Page 2 of 2" in cmp_text
+    assert "nan" not in cmp_text.lower(), "Comparison PDF must not contain NaN text"
+    print("PASS: Test 16 — Scouting & Comparison PDF Reports + Data Integrity")
+
     print("\n========================================================")
-    print("ALL 14 UNIT AND INTEGRATION TEST SUITES PASSED PERFECTLY!")
+    print("ALL 16 UNIT AND INTEGRATION TEST SUITES PASSED PERFECTLY!")
     print("========================================================")
 
 

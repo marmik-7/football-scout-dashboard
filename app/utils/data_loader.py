@@ -1,26 +1,103 @@
 from pathlib import Path
 import pandas as pd
-import numpy as np
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 DATA_PATH = PROJECT_ROOT / "data" / "processed" / "players_clustered.csv"
 SUMMARY_PATH = PROJECT_ROOT / "data" / "processed" / "cluster_summary.csv"
 
-# Descriptive playing-style names based on empirical attribute means from cluster_summary.csv
+# Descriptive football-first playing-style names verified against cluster_summary.csv empirical means
 CLUSTER_NAMES = {
     ("DF", 0): "Attacking Full-Back",
-    ("DF", 1): "Ball-Playing Centre-Back",
-    ("DF", 2): "Wide Transition Defender",
+    ("DF", 1): "Direct Wing-Back",
+    ("DF", 2): "Ball-Playing Centre-Back",
     ("DF", 3): "Stopper / Defensive Anchor",
-    ("MF", 0): "Box-to-Box Threat",
-    ("MF", 1): "Ball-Winning Anchor",
-    ("MF", 2): "Deep-Lying Controller",
+    ("MF", 0): "Deep-Lying Controller",
+    ("MF", 1): "Box-Crasher / Direct Midfielder",
+    ("MF", 2): "Ball-Winning Anchor",
     ("MF", 3): "Advanced Playmaker",
     ("FW", 0): "Complete Forward",
     ("FW", 1): "Aerial Target Man",
-    ("FW", 2): "High-Pressing Forward",
-    ("FW", 3): "Dynamic Inverted Creator",
+    ("FW", 2): "Creative Wide Forward",
+    ("FW", 3): "High-Pressing Forward",
 }
+
+CLUSTER_DESCRIPTIONS = {
+    ("DF", 0): {
+        "summary": "Overlap-first wide defenders driving final-third creation and ball progression from deep flank zones.",
+        "traits": ["Creativity (77.8 pct)", "Progression (72.1 pct)", "Finishing (64.5 pct)"],
+        "interpretation": "Best suited to systems asking full-backs to stretch the touchline and deliver high-volume cutbacks or crosses.",
+    },
+    ("DF", 1): {
+        "summary": "Vertical wide defenders who carry and play forward directly, accepting higher turnover risk in open transitions.",
+        "traits": ["Creativity (56.2 pct)", "Progression (51.0 pct)", "Lower Retention (27.5 pct)"],
+        "interpretation": "Thrives in direct transition setups rather than patient slow build-up from the back.",
+    },
+    ("DF", 2): {
+        "summary": "Composed centre-backs combining high pass retention and progressive distribution with reliable aerial coverage.",
+        "traits": ["Ball Security (71.2 pct)", "Aerial (66.6 pct)", "Passing (65.4 pct)"],
+        "interpretation": "Anchor defenders built for possession-dominant teams that build out calmly through the first line.",
+    },
+    ("DF", 3): {
+        "summary": "No-nonsense central stoppers focused on aerial duels and box defense with minimal ball-carrying risk.",
+        "traits": ["Aerial (65.6 pct)", "Ball Security (61.4 pct)", "Low Progression (28.7 pct)"],
+        "interpretation": "Reliable alongside a more expansive partner or inside a compact mid-to-low defensive block.",
+    },
+    ("MF", 0): {
+        "summary": "Tempo-setting midfielders combining high-volume progression, clean ball security, and strong defensive coverage.",
+        "traits": ["Passing (68.2 pct)", "Ball Security (68.2 pct)", "Defending (62.1 pct)"],
+        "interpretation": "Connects defense to attack under pressure while maintaining positional balance without the ball.",
+    },
+    ("MF", 1): {
+        "summary": "Vertical attacking midfielders and inside runners prioritizing penalty-box arrivals over buildup volume.",
+        "traits": ["Finishing (62.6 pct)", "Creativity (50.0 pct)", "Low Defending (33.0 pct)"],
+        "interpretation": "Adds goal threat from second-line runs; pairs best with a disciplined holding pivot behind them.",
+    },
+    ("MF", 2): {
+        "summary": "Physical ball-winners shielding the back line through tackling volume, aerial dominance, and simple circulation.",
+        "traits": ["Aerial (63.5 pct)", "Defending (59.9 pct)", "Ball Security (56.5 pct)"],
+        "interpretation": "Built for counter-pressing traps, second-ball recovery, and protecting central defensive corridors.",
+    },
+    ("MF", 3): {
+        "summary": "Primary half-space creators generating chances, progressive passes, and direct scoring threat between the lines.",
+        "traits": ["Creativity (78.0 pct)", "Finishing (74.9 pct)", "Progression (71.6 pct)"],
+        "interpretation": "Unlocking low blocks starts here—excels receiving between midfield and defensive lines.",
+    },
+    ("FW", 0): {
+        "summary": "All-round attackers and inside forwards combining strong finishing output with link-up creation across zones.",
+        "traits": ["Finishing (66.2 pct)", "Creativity (55.6 pct)", "Passing (53.1 pct)"],
+        "interpretation": "Versatile goal threats comfortable finishing inside the box or combining with supporting runners.",
+    },
+    ("FW", 1): {
+        "summary": "Penalty-box focal points winning aerial battles and converting central chances with lower buildup involvement.",
+        "traits": ["Aerial (71.8 pct)", "Finishing (58.2 pct)", "Low Progression (22.9 pct)"],
+        "interpretation": "Best served by early deliveries, wing service, and midfield runners feeding off knockdowns.",
+    },
+    ("FW", 2): {
+        "summary": "Ball-dominant wide forwards and creators driving progression, key passes, and controlled buildup on the flanks.",
+        "traits": ["Progression (75.7 pct)", "Passing (73.0 pct)", "Creativity (72.9 pct)"],
+        "interpretation": "High-touch creative wingers who break lines off the dribble and supply strikers consistently.",
+    },
+    ("FW", 3): {
+        "summary": "Relentless pressing forwards leading the first line of defense with tireless off-ball work and forward runs.",
+        "traits": ["Defending (65.9 pct)", "Progression (50.2 pct)", "Low Finishing Vol (28.3 pct)"],
+        "interpretation": "Valuable in high-pressing tactical models that convert turnovers near the opponent penalty area.",
+    },
+}
+
+
+def get_cluster_profile(pos, cluster_id):
+    """Returns verified archetype name and tactical description for (Pos, Cluster)."""
+    try:
+        key = (str(pos), int(cluster_id))
+    except (TypeError, ValueError):
+        return {"name": "Unclassified", "summary": "", "traits": [], "interpretation": ""}
+    info = CLUSTER_DESCRIPTIONS.get(key, {})
+    return {
+        "name": CLUSTER_NAMES.get(key, f"Style {cluster_id}"),
+        "summary": info.get("summary", ""),
+        "traits": info.get("traits", []),
+        "interpretation": info.get("interpretation", ""),
+    }
 
 # IOC / FIFA 3-letter country code to Flag emoji mapping (complete dataset coverage)
 COUNTRY_FLAGS = {

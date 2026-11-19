@@ -1,5 +1,4 @@
 import pandas as pd
-import numpy as np
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics.pairwise import cosine_similarity
 
@@ -138,11 +137,67 @@ def find_similar_players(player_name, position_filter=None, club_filter=None, co
     return results
 
 
+ATTRIBUTE_LABELS_PLAIN = {
+    "Finishing": "finishing output",
+    "Creativity": "chance creation",
+    "Passing": "passing distribution",
+    "Progression": "ball progression",
+    "Defending": "defensive involvement",
+    "Ball Security": "ball security",
+    "Aerial": "aerial contribution",
+}
+
+
+def _compute_attribute_diffs(ref_player, candidate_player):
+    diffs = []
+    for attr, col in ATTRIBUTE_COLUMNS.items():
+        ref_raw = ref_player.get(col, 50.0)
+        cand_raw = candidate_player.get(col, 50.0)
+        ref_val = 50.0 if pd.isna(ref_raw) else float(ref_raw)
+        cand_val = 50.0 if pd.isna(cand_raw) else float(cand_raw)
+        delta = cand_val - ref_val
+        diffs.append({
+            "attribute": attr,
+            "plain": ATTRIBUTE_LABELS_PLAIN.get(attr, attr.lower()),
+            "ref_val": ref_val,
+            "cand_val": cand_val,
+            "delta": delta,
+            "abs_delta": abs(delta),
+        })
+    return diffs
+
+
+def summarize_match_pair(ref_player, candidate_player) -> tuple[str, str]:
+    """Return concise plain-English (shared_summary, diff_summary) grounded in 7D percentile deltas."""
+    if ref_player is None or candidate_player is None:
+        return "—", "—"
+
+    diffs = _compute_attribute_diffs(ref_player, candidate_player)
+    asc = sorted(diffs, key=lambda x: (x["abs_delta"], -min(x["ref_val"], x["cand_val"])))
+    shared_phrases = [d["plain"] for d in asc[:2]]
+    if len(shared_phrases) == 2:
+        shared_text = f"Similar {shared_phrases[0]} & {shared_phrases[1]}"
+    elif shared_phrases:
+        shared_text = f"Similar {shared_phrases[0]}"
+    else:
+        shared_text = "Balanced 7D alignment"
+
+    desc = sorted(diffs, key=lambda x: x["abs_delta"], reverse=True)
+    diff_parts = []
+    for d in desc:
+        if d["abs_delta"] >= 10.0:
+            direction = "Higher" if d["delta"] > 0 else "Lower"
+            diff_parts.append(f"{direction} {d['plain']} ({d['cand_val']:.0f}th vs {d['ref_val']:.0f}th)")
+        if len(diff_parts) >= 2:
+            break
+    diff_text = "; ".join(diff_parts) if diff_parts else "Minimal variance across all 7 dimensions"
+    return shared_text, diff_text
+
+
 def explain_similarity(ref_player, candidate_player) -> dict:
     """
-    Deconstructs statistical similarity between a reference benchmark and candidate player.
-    Distinguishes statistical similarity, positional compatibility, tactical suitability,
-    and recruitment suitability as separate, structured concepts.
+    Deconstructs statistical similarity between a reference benchmark and candidate player
+    using plain-English football descriptions grounded in actual 7D percentile deltas.
     """
     if ref_player is None or candidate_player is None:
         return {}
@@ -159,37 +214,23 @@ def explain_similarity(ref_player, candidate_player) -> dict:
 
     # 1. Positional & Tactical Compatibility
     if ref_subrole == cand_subrole:
-        pos_compat = f"Direct Role Match ({cand_subrole})"
+        pos_compat = f"Same role ({cand_subrole})"
         pos_compat_level = "Direct"
     elif ref_pos == cand_pos:
-        pos_compat = f"Same Unit ({cand_pos}), Variant Role ({cand_subrole} vs {ref_subrole})"
+        pos_compat = f"Same unit ({cand_pos}), variant role ({cand_subrole} vs {ref_subrole})"
         pos_compat_level = "Adjacent"
     else:
-        pos_compat = f"Cross-Position Transition ({ref_pos} → {cand_pos})"
+        pos_compat = f"Cross-position profile ({ref_pos} vs {cand_pos})"
         pos_compat_level = "Transitional"
 
     # 2. Attribute Differences and Shared Strengths
-    diffs = []
-    for attr, col in ATTRIBUTE_COLUMNS.items():
-        ref_val = float(ref_player.get(col, 50.0))
-        cand_val = float(candidate_player.get(col, 50.0))
-        delta = cand_val - ref_val
-        abs_delta = abs(delta)
-        diffs.append({
-            "attribute": attr,
-            "ref_val": ref_val,
-            "cand_val": cand_val,
-            "delta": delta,
-            "abs_delta": abs_delta,
-        })
-
-    # Smallest absolute difference = Shared Core Strengths
+    diffs = _compute_attribute_diffs(ref_player, candidate_player)
     diffs_sorted_asc = sorted(diffs, key=lambda x: x["abs_delta"])
     shared_strengths = []
     for d in diffs_sorted_asc:
         if d["abs_delta"] <= 14.0 or (d["ref_val"] >= 65 and d["cand_val"] >= 65):
             shared_strengths.append(
-                f"{d['attribute']} (Candidate: {d['cand_val']:.1f}th pct vs Ref: {d['ref_val']:.1f}th pct, Δ {d['delta']:+.1f})"
+                f"Comparable {d['plain']} ({d['cand_val']:.0f}th vs {d['ref_val']:.0f}th percentile)"
             )
         if len(shared_strengths) >= 3:
             break
@@ -197,40 +238,39 @@ def explain_similarity(ref_player, candidate_player) -> dict:
     if not shared_strengths and diffs_sorted_asc:
         top_match = diffs_sorted_asc[0]
         shared_strengths.append(
-            f"{top_match['attribute']} (Candidate: {top_match['cand_val']:.1f} vs Ref: {top_match['ref_val']:.1f})"
+            f"Closest match in {top_match['plain']} ({top_match['cand_val']:.0f}th vs {top_match['ref_val']:.0f}th percentile)"
         )
 
-    # Largest absolute difference = Key Tactical Differences
     diffs_sorted_desc = sorted(diffs, key=lambda x: x["abs_delta"], reverse=True)
     key_differences = []
     for d in diffs_sorted_desc:
         if d["abs_delta"] >= 8.0:
             if d["delta"] > 0:
                 key_differences.append(
-                    f"{d['attribute']}: Candidate leads by +{d['delta']:.1f} pct ({d['cand_val']:.1f} vs {d['ref_val']:.1f})"
+                    f"Stronger {d['plain']} ({d['cand_val']:.0f}th vs {d['ref_val']:.0f}th percentile)"
                 )
             else:
                 key_differences.append(
-                    f"{d['attribute']}: Benchmark leads by +{abs(d['delta']):.1f} pct ({d['ref_val']:.1f} vs {d['cand_val']:.1f})"
+                    f"Lower {d['plain']} ({d['cand_val']:.0f}th vs {d['ref_val']:.0f}th percentile)"
                 )
         if len(key_differences) >= 3:
             break
 
     if not key_differences:
-        key_differences.append("Extremely tight profile match with negligible variance across all 7 dimensions.")
+        key_differences.append("Close match across all 7 percentile dimensions with minimal statistical gaps.")
 
     # 3. Succession & Age Runway
     age_delta = cand_age - ref_age
     if age_delta < 0:
-        succession_note = f"{abs(age_delta)} years younger ({cand_age} vs {ref_age}) — High-value developmental succession target."
+        succession_note = f"{abs(age_delta)} years younger ({cand_age} vs {ref_age})"
     elif age_delta > 0:
-        succession_note = f"{age_delta} years older ({cand_age} vs {ref_age}) — Experienced alternative profile."
+        succession_note = f"{age_delta} years older ({cand_age} vs {ref_age})"
     else:
-        succession_note = f"Same age ({cand_age}) — Direct lateral peer replacement."
+        succession_note = f"Same age ({cand_age})"
 
     # 4. Sample Size Status
     is_limited = cand_mins < 900
-    sample_status = f"Limited Sample ({int(cand_mins)}m)" if is_limited else f"Established Volume ({int(cand_mins):,}m)"
+    sample_status = f"Limited Sample ({int(cand_mins)}m)" if is_limited else f"Qualified Sample ({int(cand_mins):,}m)"
 
     return {
         "candidate": cand_name,
@@ -242,6 +282,6 @@ def explain_similarity(ref_player, candidate_player) -> dict:
         "succession_note": succession_note,
         "sample_size_status": sample_status,
         "is_limited_sample": is_limited,
-        "tactical_disclaimer": "Notice: Statistical similarity models numerical event volume, not tactical interchangeability. Video scouting and physical screening required.",
+        "tactical_disclaimer": "Cosine similarity reflects statistical event profiles rather than identical team tactics.",
     }
 
