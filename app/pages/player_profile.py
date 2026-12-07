@@ -1,8 +1,8 @@
 import dash
-from dash import html, dcc, callback, Input, Output, State
+from dash import html, dcc, callback, clientside_callback, Input, Output, State, ALL, ctx
 import dash_mantine_components as dmc
 import pandas as pd
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 from app.utils.data_loader import (
     load_data,
@@ -32,7 +32,14 @@ from app.utils.metric_definitions import (
     get_role_metrics,
     get_sample_size_badge,
 )
-from app.utils.player_portraits import render_player_portrait
+from app.utils.player_portraits import (
+    render_player_portrait,
+    render_player_visual,
+    render_hero_stage,
+    get_player_image_metadata,
+    get_player_portrait_url,
+    PLACEHOLDER_URL,
+)
 from app.utils.report_generator import build_player_scouting_report_pdf
 from app.utils.similarity import find_similar_players
 
@@ -52,7 +59,7 @@ def _safe_num(row, col, default=0.0):
 
 
 def _metric_row_item(player, label, val_text, pct_col=None, metric_key=None, tooltip_fallback=None):
-    """Renders a single clean editorial metric row with unit, percentile pill, and '?' definition tooltip."""
+    """Renders a clean, scannable metric row with hover definition tooltip on the label."""
     info = get_metric_info(metric_key) if metric_key else {}
     desc = info.get("description") or tooltip_fallback or ""
     why = info.get("why_it_matters") or ""
@@ -64,60 +71,43 @@ def _metric_row_item(player, label, val_text, pct_col=None, metric_key=None, too
         tier = get_percentile_tier(pct_val)
         pct_el = dmc.Text(
             f"{pct_val:.0f}th",
-            size="11px",
+            size="12px",
             fw=700 if pct_val >= 65 else 600,
             style={
                 "color": tier["bar_color"] if pct_val >= 65 else "var(--tl-text-muted)",
                 "fontVariantNumeric": "tabular-nums",
-                "minWidth": "34px",
+                "minWidth": "36px",
                 "textAlign": "right",
             },
         )
 
     return dmc.Group(
         [
-            dmc.Group(
-                [
-                    dmc.Text(label, size="xs", fw=500, c="var(--tl-text-secondary)"),
-                    dmc.Tooltip(
-                        html.Span(
-                            "?",
-                            style={
-                                "display": "inline-flex",
-                                "alignItems": "center",
-                                "justifyContent": "center",
-                                "width": "15px",
-                                "height": "15px",
-                                "borderRadius": "50%",
-                                "border": "1px solid var(--tl-border)",
-                                "color": "var(--tl-text-muted)",
-                                "fontSize": "9.5px",
-                                "fontWeight": 600,
-                                "cursor": "help",
-                            },
-                        ),
-                        label=tooltip_body,
-                        multiline=True,
-                        w=280,
-                        withArrow=True,
-                    ),
-                ],
-                gap=6,
-                align="center",
-                wrap="nowrap",
+            dmc.Tooltip(
+                dmc.Text(
+                    label,
+                    size="13px",
+                    fw=500,
+                    c="var(--tl-text-secondary)",
+                    className="tl-metric-label-cue",
+                ),
+                label=tooltip_body,
+                multiline=True,
+                w=280,
+                withArrow=True,
             ),
             dmc.Group(
                 [
                     dmc.Text(
                         val_text,
-                        size="xs",
+                        size="13px",
                         fw=700,
                         c="var(--tl-text-primary)",
                         style={"fontVariantNumeric": "tabular-nums"},
                     ),
                     pct_el,
                 ],
-                gap="xs",
+                gap="sm",
                 align="center",
                 wrap="nowrap",
             ),
@@ -125,7 +115,7 @@ def _metric_row_item(player, label, val_text, pct_col=None, metric_key=None, too
         justify="space-between",
         align="center",
         wrap="nowrap",
-        py=7,
+        py=8,
         style={"borderBottom": "1px solid var(--tl-border-subtle)"},
     )
 
@@ -134,7 +124,7 @@ def _category_card(title, kicker, rows):
     return dmc.Box(
         [
             dmc.Text(kicker.upper(), className="scout-section-kicker"),
-            dmc.Title(title, order=5, fw=600, mt=2, mb="xs", c="var(--tl-text-primary)"),
+            dmc.Title(title, order=5, fw=600, mt=2, mb="sm", c="var(--tl-text-primary)", style={"fontSize": "16px"}),
             html.Div(rows),
         ],
         className="tl-card",
@@ -193,14 +183,14 @@ def _build_zone_distribution(player):
                     dmc.Group(
                         [
                             html.Span(style={"width": "8px", "height": "8px", "borderRadius": "2px", "backgroundColor": z_col, "display": "inline-block"}),
-                            dmc.Text(z_name, size="10.5px", c="var(--tl-text-muted)"),
+                            dmc.Text(z_name, size="12px", c="var(--tl-text-muted)"),
                         ],
-                        gap=5,
+                        gap=6,
                         align="center",
                     ),
                     dmc.Text(
                         f"{pct:.1f}%",
-                        size="xs",
+                        size="13px",
                         fw=700,
                         c="var(--tl-text-primary)",
                         style={"fontVariantNumeric": "tabular-nums"},
@@ -234,64 +224,82 @@ def _build_zone_distribution(player):
     )
 
 
-def layout(player=None, **kwargs):
+def layout(player=None, chart=None, mode=None, **kwargs):
     all_names = get_all_player_names()
-    initial_player = player if (player and player in all_names) else DEFAULT_PLAYER
+    decoded_player = unquote(str(player)).strip() if player else None
+    initial_player = decoded_player if (decoded_player and decoded_player in all_names) else DEFAULT_PLAYER
+    initial_chart = chart if chart in ("pizza", "radar") else "pizza"
+    initial_mode = mode if mode in ("per90", "total") else "per90"
 
     return dmc.Container(
         [
-            create_page_header(
-                eyebrow="PLAYER INTELLIGENCE",
-                title="Player Profile",
-                subtitle="Positional percentiles benchmarked within Big 5 2024–25 cohorts, pitch-zone touch footprints, and verified statistical context.",
-                extra=dmc.Group(
-                    [
-                        dmc.Box(
-                            [
-                                dmc.Select(
-                                    id="profile-player-select",
-                                    placeholder="Select player...",
-                                    data=[{"label": name, "value": name} for name in all_names],
-                                    value=initial_player,
-                                    searchable=True,
-                                    size="sm",
-                                    w={"base": "100%", "sm": 260},
-                                ),
-                            ],
-                            style={"minWidth": 0, "flex": "1 1 220px"},
-                        ),
-                        dmc.Button(
-                            "+ Shortlist",
-                            id="profile-open-shortlist-btn",
-                            variant="filled",
-                            color="lime",
-                            size="sm",
-                        ),
-                        dcc.Link(
-                            dmc.Button("Compare", variant="outline", color="gray", size="sm"),
-                            id="profile-compare-btn",
-                            href=f"/player-comparison?player1={quote(str(initial_player))}",
-                            style={"textDecoration": "none"},
-                        ),
-                        dcc.Link(
-                            dmc.Button("Similar", variant="outline", color="gray", size="sm"),
-                            id="profile-similar-btn",
-                            href=f"/similar-players?player={quote(str(initial_player))}",
-                            style={"textDecoration": "none"},
-                        ),
-                        dmc.Button(
-                            "Download Report",
-                            id="profile-export-pdf-btn",
-                            variant="outline",
-                            color="lime",
-                            size="sm",
-                        ),
-                        dcc.Download(id="profile-download-pdf"),
-                    ],
-                    gap="xs",
-                    wrap="wrap",
-                    align="center",
-                ),
+            dcc.Store(id="profile-url-sync-sink", storage_type="memory"),
+            dmc.Group(
+                [
+                    dmc.Group(
+                        [
+                            dmc.Text("PLAYER PROFILE", className="scout-masthead__kicker"),
+                            dmc.Badge("BIG 5 · 2024–25", size="xs", variant="outline", color="gray"),
+                        ],
+                        gap="xs",
+                        align="center",
+                    ),
+                    dmc.Group(
+                        [
+                            dmc.Box(
+                                [
+                                    dmc.Select(
+                                        id="profile-player-select",
+                                        placeholder="Select player, club, or position...",
+                                        data=[{"label": initial_player, "value": initial_player}],
+                                        value=initial_player,
+                                        searchable=True,
+                                        size="xs",
+                                        w={"base": "100%", "sm": 270},
+                                    ),
+                                ],
+                                style={"minWidth": 0, "flex": "1 1 220px"},
+                            ),
+                            dmc.Button(
+                                "+ Shortlist",
+                                id="profile-open-shortlist-btn",
+                                variant="filled",
+                                color="lime",
+                                size="xs",
+                            ),
+                            dcc.Link(
+                                dmc.Button("Compare", variant="outline", color="gray", size="xs"),
+                                id="profile-compare-btn",
+                                href=f"/player-comparison?player1={quote(str(initial_player))}",
+                                style={"textDecoration": "none"},
+                            ),
+                            dcc.Link(
+                                dmc.Button("Similar", variant="outline", color="gray", size="xs"),
+                                id="profile-similar-btn",
+                                href=f"/similar-players?player={quote(str(initial_player))}",
+                                style={"textDecoration": "none"},
+                            ),
+                            dmc.Button(
+                                "Download Report",
+                                id="profile-export-pdf-btn",
+                                variant="outline",
+                                color="lime",
+                                size="xs",
+                            ),
+                            dcc.Download(id="profile-download-pdf"),
+                        ],
+                        gap="xs",
+                        wrap="wrap",
+                        align="center",
+                    ),
+                ],
+                justify="space-between",
+                align="center",
+                wrap="wrap",
+                gap="sm",
+                pb="sm",
+                mb="md",
+                style={"borderBottom": "1px solid var(--tl-border-subtle)"},
             ),
 
             # Bookmark Modal
@@ -335,14 +343,23 @@ def layout(player=None, **kwargs):
                 ],
             ),
 
-            # A + B: Player Hero & Identity Ledger
-            html.Div(id="profile-header-banner"),
+            # Photo Lightbox Modal
+            dmc.Modal(
+                id="profile-portrait-modal",
+                title=dmc.Text("Player Portrait & Attribution", fw=700, size="sm", c="var(--tl-text-primary)"),
+                centered=True,
+                size="sm",
+                opened=False,
+                children=html.Div(id="profile-portrait-modal-body"),
+            ),
 
-            dmc.Space(h=18),
-
-            # D: Performance Visualizations + 7D Spectrum + Touch Zones
+            # Top-Fold: Broadcast Hero (7) | Positional Footprint Chart (5)
             dmc.Grid(
                 [
+                    dmc.GridCol(
+                        html.Div(id="profile-header-banner", style={"height": "100%"}),
+                        span={"base": 12, "lg": 7},
+                    ),
                     dmc.GridCol(
                         create_workspace_band(
                             [
@@ -350,7 +367,7 @@ def layout(player=None, **kwargs):
                                     dcc.Graph(
                                         id="profile-radar-chart",
                                         config={"displayModeBar": False},
-                                        style={"minHeight": "380px"},
+                                        style={"minHeight": "355px"},
                                     ),
                                     className="scout-chart-container",
                                 ),
@@ -361,17 +378,27 @@ def layout(player=None, **kwargs):
                             extra_header=dmc.SegmentedControl(
                                 id="profile-chart-type-toggle",
                                 data=[
-                                    {"label": "12-Slice Pizza", "value": "pizza"},
+                                    {"label": "Pizza", "value": "pizza"},
                                     {"label": "7D Radar", "value": "radar"},
                                 ],
-                                value="pizza",
+                                value=initial_chart,
                                 size="xs",
                             ),
                             className="scout-surface-panel",
-                            style={"height": "100%"},
+                            style={"height": "100%", "display": "flex", "flexDirection": "column", "justifyContent": "space-between"},
                         ),
-                        span={"base": 12, "lg": 6},
+                        span={"base": 12, "lg": 5},
                     ),
+                ],
+                gap="md",
+                align="stretch",
+            ),
+
+            dmc.Space(h=18),
+
+            # Row 2: 7D Dimensions & Territory (7) | Playing Style & Scout Read (5)
+            dmc.Grid(
+                [
                     dmc.GridCol(
                         create_workspace_band(
                             html.Div(id="profile-attributes-breakdown"),
@@ -380,38 +407,43 @@ def layout(player=None, **kwargs):
                             className="scout-surface-panel",
                             style={"height": "100%"},
                         ),
-                        span={"base": 12, "lg": 6},
+                        span={"base": 12, "lg": 7},
+                    ),
+                    dmc.GridCol(
+                        html.Div(id="profile-scouting-summary", style={"height": "100%"}),
+                        span={"base": 12, "lg": 5},
                     ),
                 ],
                 gap="md",
+                align="stretch",
             ),
 
             dmc.Space(h=20),
 
-            # E + F + G: Playing Style, Strengths & Watch-outs, Top-4 Similar Players
-            html.Div(id="profile-scouting-summary"),
-
-            dmc.Space(h=20),
-
-            # C + H: Six Performance Categories + Tabbed Season Ledger
+            # Row 3: Statistical Breakdown & Similar Players (static metric-mode control stays in layout)
             create_workspace_band(
                 html.Div(id="profile-stats-grid"),
                 kicker="2024–25 STATISTICAL RECORD",
                 title="Performance Breakdown & Season Ledger",
-                subtitle="Hover any metric for plain-English context. Switch cleanly between Per-90 rates and Season Totals.",
+                subtitle="Hover any metric name for plain-English context.",
                 extra_header=dmc.SegmentedControl(
                     id="profile-metric-mode",
                     data=[
                         {"label": "Per 90 Rates", "value": "per90"},
                         {"label": "Season Totals", "value": "total"},
                     ],
-                    value="per90",
+                    value=initial_mode,
                     size="xs",
                 ),
             ),
 
-            dmc.Space(h=10),
-            position_percentile_warning(),
+            dmc.Space(h=12),
+            dmc.Text(
+                "Note: All attribute percentiles (0–100) are benchmarked strictly within each player's positional cohort (≥600 mins, Big 5 2024–25).",
+                size="12px",
+                c="var(--tl-text-muted)",
+                ta="center",
+            ),
         ],
         fluid=True,
         p=0,
@@ -434,7 +466,6 @@ def layout(player=None, **kwargs):
     Input("profile-player-select", "value"),
     Input("profile-metric-mode", "value"),
     Input("profile-chart-type-toggle", "value"),
-    Input("theme-store", "data"),
 )
 def update_player_profile(selected_name, metric_mode="per90", chart_type="pizza", theme="dark", **kwargs):
     theme = theme or "dark"
@@ -472,24 +503,59 @@ def update_player_profile(selected_name, metric_mode="per90", chart_type="pizza"
     # --------------------------------------------------
     # A & B. PLAYER HERO & IDENTITY LEDGER
     # --------------------------------------------------
+    gls_tot = int(_safe_num(player, "Gls", 0))
+    ast_tot = int(_safe_num(player, "Ast", 0))
+    xg_tot = _safe_num(player, "xG", 0.0)
+
     ledger_items = [
         ("Age", f"{age} (b. {born})" if born else str(age)),
-        ("Position", f"{pos_name} ({str(raw_pos).replace(',', ' / ')})" if raw_pos and str(raw_pos) != str(pos) else pos_name),
-        ("Sub-Role", subrole),
+        ("Nationality", nation),
         ("Club", club),
         ("League", comp),
-        ("Nationality", nation),
-        ("Matches", str(mp)),
-        ("Starts", str(starts)),
-        ("Minutes", f"{minutes:,}"),
-        ("90s Equivalent", f"{n90s:.1f}"),
     ]
+
+    hero_kpis = [
+        ("Matches", f"{mp}", f"{starts} starts", "var(--tl-text-primary)"),
+        ("Minutes", f"{minutes:,}", f"{n90s:.1f} × 90s", "var(--tl-text-primary)"),
+        ("Goals + Assists", f"{gls_tot + ast_tot}", f"{gls_tot}G · {ast_tot}A · {xg_tot:.1f} xG", "var(--tl-text-primary)"),
+        ("Peak Percentile", f"{top_score:.0f}th", top_attr, top_tier["bar_color"]),
+    ]
+
+    photo_url = get_player_portrait_url(unique_id)
+    photo_meta = get_player_image_metadata(unique_id)
+    has_photo = (photo_url != PLACEHOLDER_URL)
+    pos_accent = {"DF": "#6EC4DB", "MF": "#B8F34A", "FW": "#E5A94C"}.get(str(pos).upper(), "#B8F34A")
+    hero_stage = render_hero_stage(unique_id, pos=pos, club=club, width=250, height=315)
+    if has_photo:
+        credit_text = (
+            f"Photo: {photo_meta.get('attribution')} · {photo_meta.get('license', 'CC')}"
+            if (photo_meta and photo_meta.get("attribution"))
+            else "Wikimedia Commons · Click to inspect"
+        )
+        hero_portrait_block = html.Div(
+            [
+                html.Button(
+                    hero_stage,
+                    id={"type": "profile-portrait-btn", "id": str(unique_id)},
+                    type="button",
+                    n_clicks=0,
+                    className="tl-hero-stage-btn",
+                    title=f"{credit_text} (Click to inspect full portrait)",
+                ),
+            ],
+            className="tl-hero-stage-col",
+        )
+    else:
+        hero_portrait_block = html.Div(
+            [hero_stage],
+            className="tl-hero-stage-col",
+        )
 
     header = dmc.Box(
         [
-            dmc.Group(
+            dmc.Box(
                 [
-                    render_player_portrait(unique_id, width=176, height=220, radius=10, aspect="4:5"),
+                    hero_portrait_block,
                     dmc.Box(
                         [
                             dmc.Text(
@@ -502,7 +568,7 @@ def update_player_profile(selected_name, metric_mode="per90", chart_type="pizza"
                                 name,
                                 order=1,
                                 className="tl-display-title",
-                                style={"fontSize": "clamp(30px, 3.3vw, 44px)"},
+                                style={"fontSize": "clamp(30px, 3vw, 42px)"},
                                 mb="xs",
                             ),
                             dmc.Group(
@@ -513,18 +579,6 @@ def update_player_profile(selected_name, metric_mode="per90", chart_type="pizza"
                                 ],
                                 gap="xs",
                                 wrap="wrap",
-                                mb=6,
-                            ),
-                            dmc.Text(
-                                [
-                                    "Strongest dimension: ",
-                                    html.Span(
-                                        f"{top_attr} ({top_score:.0f}th pct vs {cohort_n} Big 5 {pos_name})",
-                                        style={"color": top_tier["bar_color"], "fontWeight": 600, "fontVariantNumeric": "tabular-nums"},
-                                    ),
-                                ],
-                                size="xs",
-                                c="var(--tl-text-secondary)",
                                 mb="md",
                             ),
                             dmc.SimpleGrid(
@@ -534,203 +588,202 @@ def update_player_profile(selected_name, metric_mode="per90", chart_type="pizza"
                                             dmc.Text(k.upper(), className="scout-section-kicker"),
                                             dmc.Text(
                                                 v,
-                                                size="xs",
+                                                size="sm",
                                                 fw=600,
                                                 c="var(--tl-text-primary)",
-                                                mt=2,
+                                                mt=3,
                                                 style={"fontVariantNumeric": "tabular-nums"},
                                             ),
                                         ],
-                                        pt=6,
-                                        style={"borderTop": "1px solid var(--tl-border-subtle)"},
                                     )
                                     for k, v in ledger_items
                                 ],
-                                cols={"base": 2, "xs": 3, "md": 5},
-                                spacing="sm",
+                                cols=2,
+                                spacing="md",
+                                verticalSpacing="sm",
                             ),
                         ],
-                        style={"flex": "1 1 320px", "minWidth": 0},
+                        className="tl-hero-identity-col",
                     ),
                 ],
-                gap="lg",
-                align="center",
-                wrap="wrap",
+                className="tl-hero-top-row",
+            ),
+            dmc.SimpleGrid(
+                [
+                    dmc.Box(
+                        [
+                            dmc.Text(k_lbl.upper(), className="scout-section-kicker"),
+                            dmc.Text(
+                                k_val,
+                                fw=700,
+                                mt=2,
+                                style={
+                                    "color": k_col,
+                                    "fontSize": "22px",
+                                    "fontVariantNumeric": "tabular-nums",
+                                    "lineHeight": 1.15,
+                                },
+                            ),
+                            dmc.Text(k_sub, size="12px", c="var(--tl-text-muted)", mt=2),
+                        ],
+                        className="tl-hero-kpi-cell",
+                    )
+                    for k_lbl, k_val, k_sub, k_col in hero_kpis
+                ],
+                cols={"base": 2, "sm": 4},
+                spacing="sm",
+                className="tl-hero-kpi-strip",
             ),
         ],
-        className="tl-spotlight",
+        className="tl-spotlight tl-spotlight--broadcast",
+        style={"--tl-stage-accent": pos_accent},
     )
 
     # --------------------------------------------------
     # D. PIZZA / RADAR CHART & 7D SPECTRUM + PITCH ZONES
     # --------------------------------------------------
     if chart_type == "pizza":
-        chart_fig = build_pizza_chart(player, height=390, theme=theme)
+        chart_fig = build_pizza_chart(player, height=355, theme=theme)
         chart_note = dmc.Text(
-            f"0–100 positional scale across 12 attacking, progression, and pAdj defending slices (cohort: {cohort_n} {pos_name}).",
-            size="11.5px",
+            f"Cohort: {cohort_n} Big 5 {pos_name}",
+            size="12px",
             c="var(--tl-text-muted)",
-            mt="xs",
+            mt=4,
             style={"textAlign": "center"},
         )
     else:
         pos_avgs = get_position_averages(pos)
-        chart_fig = build_radar_chart([player], include_position_avg=True, position_avg_scores=pos_avgs, height=390, theme=theme)
+        chart_fig = build_radar_chart([player], include_position_avg=True, position_avg_scores=pos_avgs, height=355, theme=theme)
         chart_note = dmc.Text(
-            f"7-axis percentile footprint vs Big 5 {pos_name} position average (dashed baseline · n={cohort_n}).",
-            size="11.5px",
+            f"Cohort baseline: dashed line = Big 5 {pos_name} avg (n={cohort_n})",
+            size="12px",
             c="var(--tl-text-muted)",
-            mt="xs",
+            mt=4,
             style={"textAlign": "center"},
         )
-
-    sorted_dims = sorted(scores_map.items(), key=lambda x: x[1], reverse=True)
-    top_two = ", ".join(f"{k} ({v:.0f}th)" for k, v in sorted_dims[:2])
-    low_dim, low_val = sorted_dims[-1]
-    spectrum_interpretation = (
-        f"Stands out among Big 5 {pos_name} in {top_two}. "
-        f"{'Broad multi-phase balance with no clear below-median weakness.' if low_val >= 50 else f'Relative gap vs positional median appears in {low_dim} ({low_val:.0f}th pct).'}"
-    )
 
     attributes_breakdown = dmc.Box(
         [
             dmc.Group(
                 [
-                    dmc.Text(f"Benchmarked vs {cohort_n} {pos_name}", size="11.5px", fw=600, c="var(--tl-text-secondary)"),
-                    dmc.Text("Vertical line = 50th pct median", size="11px", c="var(--tl-text-muted)"),
+                    dmc.Text(f"Benchmarked vs {cohort_n} {pos_name}", size="12.5px", fw=600, c="var(--tl-text-secondary)"),
+                    dmc.Text("Tick mark = 50th pct median", size="12px", c="var(--tl-text-muted)"),
                 ],
                 justify="space-between",
-                mb="xs",
+                mb="sm",
                 wrap="wrap",
                 gap="xs",
             ),
-            *[
-                render_percentile_bar_track(attr, scores_map[attr], raw_text=get_percentile_tier(scores_map[attr])["tier"])
-                for attr in ATTRIBUTE_COLUMNS.keys()
-            ],
-            dmc.Text(
-                spectrum_interpretation,
-                size="12px",
-                c="var(--tl-text-secondary)",
-                mt="sm",
-                style={"lineHeight": 1.45},
+            dmc.SimpleGrid(
+                [
+                    render_percentile_bar_track(attr, scores_map[attr])
+                    for attr in ATTRIBUTE_COLUMNS.keys()
+                ],
+                cols={"base": 1, "sm": 2},
+                spacing="lg",
+                verticalSpacing="xs",
             ),
             _build_zone_distribution(player),
         ]
     )
 
     # --------------------------------------------------
-    # E + F + G. PLAYING STYLE, STRENGTHS & WATCH-OUTS, SIMILAR PLAYERS
+    # E + F. PLAYING STYLE & CONCISE SCOUT READ (WITH COLLAPSIBLE CONTEXT)
     # --------------------------------------------------
     strengths, weaknesses = get_player_strengths_and_weaknesses(player)
     assessment = get_recruitment_suitability_assessment(player)
 
-    style_panel = dmc.Box(
-        [
-            dmc.Text("PLAYING STYLE ARCHETYPE", className="scout-section-kicker", style={"color": "var(--tl-accent)"}),
-            dmc.Title(style_name, order=3, className="tl-display-title", style={"fontSize": "28px"}, mt=4, mb="xs"),
-            dmc.Text(cluster_prof["summary"], size="sm", c="var(--tl-text-secondary)", mb="sm", style={"lineHeight": 1.5}),
-            dmc.Text("DEFINING CLUSTER TRAITS", className="scout-section-kicker", mb=6),
-            dmc.Group(
-                [dmc.Badge(t, color="gray", variant="outline", size="sm") for t in cluster_prof["traits"]],
-                gap="xs",
-                mb="sm",
-            ),
-            dmc.Box(
-                [
-                    dmc.Text("TACTICAL TAKEAWAY", className="scout-section-kicker", mb=4),
-                    dmc.Text(cluster_prof["interpretation"], size="xs", c="var(--tl-text-primary)", style={"lineHeight": 1.5}),
-                ],
-                p="sm",
-                style={
-                    "backgroundColor": "var(--tl-surface-secondary)",
-                    "border": "1px solid var(--tl-border-subtle)",
-                    "borderRadius": "6px",
-                },
-            ),
-        ],
-        className="scout-surface-panel",
-        style={"height": "100%"},
-    )
-
-    strength_items = [
+    top_strength_cards = [
         dmc.Box(
             [
                 dmc.Group(
                     [
-                        dmc.Text(s.get("attribute", "Strength"), size="xs", fw=600, c="var(--tl-text-primary)"),
+                        dmc.Text(s.get("attribute", "Strength"), size="13px", fw=600, c="var(--tl-text-primary)"),
                         dmc.Badge(f"{float(s.get('score', 50)):.0f}th", size="xs", color="lime", variant="light"),
                     ],
                     justify="space-between",
                 ),
-                dmc.Text(s.get("scout_note", ""), size="11.5px", c="var(--tl-text-muted)", mt=2),
+                dmc.Text(s.get("scout_note", ""), size="12px", c="var(--tl-text-muted)", mt=2),
             ],
             pb=6,
             mb=6,
             style={"borderBottom": "1px solid var(--tl-border-subtle)"},
         )
-        for s in strengths
-    ] or [dmc.Text("Balanced profile with no single extreme statistical spike above peers.", size="xs", c="dimmed")]
+        for s in strengths[:3]
+    ] or [dmc.Text("Balanced statistical profile with no single extreme outlier.", size="13px", c="dimmed")]
 
-    watchout_items = [
-        dmc.Text(f"• {c}", size="xs", c="var(--tl-text-secondary)", mb=5, style={"lineHeight": 1.45})
-        for c in assessment.get("concerns", [])[:3]
+    concise_watchouts = [
+        dmc.Text(f"• {c}", size="12.5px", c="var(--tl-text-secondary)", mb=4, style={"lineHeight": 1.45})
+        for c in assessment.get("concerns", [])[:2]
     ]
 
-    analysis_panel = dmc.Box(
+    scouting_summary = dmc.Box(
         [
             dmc.Group(
                 [
-                    dmc.Box(
-                        [
-                            dmc.Text("STATISTICAL OBSERVATIONS", className="scout-section-kicker"),
-                            dmc.Title("RECRUITMENT SUITABILITY ASSESSMENT", order=5, fw=600, mt=2, c="var(--tl-text-primary)"),
-                        ]
-                    ),
+                    dmc.Text("PLAYING STYLE & SCOUT READ", className="scout-section-kicker", style={"color": "var(--tl-accent)"}),
                     dmc.Badge(assessment.get("sample_size_status", "Qualified"), color="yellow" if minutes < 900 else "lime", variant="outline", size="xs"),
                 ],
                 justify="space-between",
                 align="center",
-                mb="sm",
             ),
-            dmc.SimpleGrid(
-                [
-                    dmc.Box(
-                        [
-                            dmc.Text("Strengths & Statistical Attractions", size="xs", fw=700, c="var(--tl-accent)", mb="xs"),
-                            *strength_items,
-                            *[
-                                dmc.Text(f"• {a}", size="11.5px", c="var(--tl-text-secondary)", mb=4, style={"lineHeight": 1.4})
-                                for a in assessment.get("attractions", [])[:2]
-                            ],
-                        ]
-                    ),
-                    dmc.Box(
-                        [
-                            dmc.Text("Watch-outs & Context", size="xs", fw=700, c="var(--tl-below)", mb="xs"),
-                            *watchout_items,
-                            dmc.Text("Recommended Next Scouting Steps", size="xs", fw=700, c="var(--tl-text-primary)", mt="sm", mb=6),
-                            *[
-                                dmc.Text(f"→ {act}", size="11.5px", c="var(--tl-text-muted)", mb=4, style={"lineHeight": 1.4})
-                                for act in assessment.get("scouting_actions", [])[:2]
-                            ],
-                        ]
-                    ),
-                ],
-                cols={"base": 1, "sm": 2},
-                spacing="md",
-            ),
-            dmc.Text(
-                assessment.get("disclaimer", ""),
-                size="10.5px",
-                c="var(--tl-text-muted)",
-                mt="sm",
-                pt="xs",
-                style={"borderTop": "1px solid var(--tl-border-subtle)", "lineHeight": 1.4},
+            dmc.Title(style_name, order=3, className="tl-display-title", style={"fontSize": "26px"}, mt=4, mb="xs"),
+            dmc.Text(cluster_prof["summary"], size="13.5px", c="var(--tl-text-secondary)", mb="md", style={"lineHeight": 1.5}),
+            dmc.Text("KEY STRENGTHS", className="scout-section-kicker", c="var(--tl-accent)", mb=6),
+            *top_strength_cards,
+            dmc.Text("CONTEXT & WATCH-OUTS", className="scout-section-kicker", c="var(--tl-below)", mt="sm", mb=4),
+            *concise_watchouts,
+            dmc.Accordion(
+                dmc.AccordionItem(
+                    [
+                        dmc.AccordionControl(
+                            dmc.Text("Full Scouting Assessment & Next Steps", size="12.5px", fw=600, c="var(--tl-text-primary)")
+                        ),
+                        dmc.AccordionPanel(
+                            dmc.Stack(
+                                [
+                                    dmc.Text("RECRUITMENT SUITABILITY ASSESSMENT", className="scout-section-kicker"),
+                                    dmc.Group(
+                                        [dmc.Badge(t, color="gray", variant="outline", size="xs") for t in cluster_prof["traits"]],
+                                        gap="xs",
+                                    ),
+                                    dmc.Text(cluster_prof["interpretation"], size="12.5px", c="var(--tl-text-primary)", style={"lineHeight": 1.45}),
+                                    dmc.Text("Statistical Attractions", size="12px", fw=700, c="var(--tl-accent)"),
+                                    *[
+                                        dmc.Text(f"• {a}", size="12px", c="var(--tl-text-secondary)", style={"lineHeight": 1.4})
+                                        for a in assessment.get("attractions", [])[:3]
+                                    ],
+                                    dmc.Text("Recommended Next Scouting Steps", size="12px", fw=700, c="var(--tl-text-primary)"),
+                                    *[
+                                        dmc.Text(f"→ {act}", size="12px", c="var(--tl-text-muted)", style={"lineHeight": 1.4})
+                                        for act in assessment.get("scouting_actions", [])[:2]
+                                    ],
+                                    dmc.Text(
+                                        assessment.get("disclaimer", ""),
+                                        size="11px",
+                                        c="var(--tl-text-muted)",
+                                        pt="xs",
+                                        style={"borderTop": "1px solid var(--tl-border-subtle)", "lineHeight": 1.4},
+                                    ),
+                                ],
+                                gap="xs",
+                            )
+                        ),
+                    ],
+                    value="assessment",
+                ),
+                variant="contained",
+                radius="sm",
+                mt="md",
+                styles={
+                    "item": {"backgroundColor": "var(--tl-surface-secondary)", "borderColor": "var(--tl-border)"},
+                    "control": {"padding": "8px 12px"},
+                    "content": {"padding": "8px 12px 12px"},
+                },
             ),
         ],
         className="scout-surface-panel",
-        style={"height": "100%"},
+        style={"height": "100%", "display": "flex", "flexDirection": "column", "justifyContent": "space-between"},
     )
 
     # Top-4 Similar Players Strip
@@ -747,15 +800,14 @@ def update_player_profile(selected_name, metric_mode="per90", chart_type="pizza"
                 [
                     dmc.Group(
                         [
-                            render_player_portrait(s_uid, width=48, height=60, radius=6, aspect="4:5"),
+                            render_player_visual(s_uid, pos=srow["Pos"], width=52, height=65, radius=6, aspect="4:5"),
                             dmc.Box(
                                 [
-                                    dmc.Text(srow["Player"], size="xs", fw=600, c="var(--tl-text-primary)", truncate="end"),
-                                    dmc.Text(f"{srow['Squad']} · Age {int(_safe_num(srow, 'Age', 0))}", size="11px", c="var(--tl-text-muted)", truncate="end"),
+                                    dmc.Text(srow["Player"], size="13.5px", fw=600, c="var(--tl-text-primary)", truncate="end"),
+                                    dmc.Text(f"{srow['Squad']} · Age {int(_safe_num(srow, 'Age', 0))}", size="12px", c="var(--tl-text-muted)", truncate="end"),
                                     dmc.Group(
                                         [
                                             dmc.Badge(f"{sim_score:.1f}% match", size="xs", color="lime", variant="light"),
-                                            dmc.Text(srow.get("SubRole", srow["Pos"]), size="10.5px", c="var(--tl-text-muted)"),
                                         ],
                                         gap=6,
                                         mt=4,
@@ -772,12 +824,12 @@ def update_player_profile(selected_name, metric_mode="per90", chart_type="pizza"
                     dmc.Group(
                         [
                             dcc.Link(
-                                dmc.Text("Profile →", size="11px", fw=600, c="var(--tl-accent)"),
+                                dmc.Text("Profile →", size="12px", fw=600, c="var(--tl-accent)"),
                                 href=f"/player-profile?player={quote(str(s_uid))}",
                                 style={"textDecoration": "none"},
                             ),
                             dcc.Link(
-                                dmc.Text("Compare", size="11px", fw=500, c="var(--tl-text-muted)"),
+                                dmc.Text("Compare", size="12px", fw=500, c="var(--tl-text-muted)"),
                                 href=f"/player-comparison?player1={quote(str(unique_id))}&player2={quote(str(s_uid))}",
                                 style={"textDecoration": "none"},
                             ),
@@ -790,29 +842,18 @@ def update_player_profile(selected_name, metric_mode="per90", chart_type="pizza"
             )
         )
 
-    scouting_summary = dmc.Box(
-        [
-            dmc.Grid(
-                [
-                    dmc.GridCol(style_panel, span={"base": 12, "lg": 5}),
-                    dmc.GridCol(analysis_panel, span={"base": 12, "lg": 7}),
-                ],
-                gap="md",
-                mb="lg",
-            ),
-            create_workspace_band(
-                dmc.SimpleGrid(sim_cards, cols={"base": 1, "xs": 2, "lg": 4}, spacing="sm")
-                if sim_cards
-                else dmc.Text("No similar role peers found.", size="xs", c="dimmed"),
-                kicker="7D COSINE SIMILARITY",
-                title=f"Most Similar Players ({subrole})",
-                extra_header=dcc.Link(
-                    dmc.Button("Explore All Similar →", size="xs", variant="subtle", color="lime"),
-                    href=f"/similar-players?player={quote(str(unique_id))}",
-                    style={"textDecoration": "none"},
-                ),
-            ),
-        ]
+    similar_strip = create_workspace_band(
+        dmc.SimpleGrid(sim_cards, cols={"base": 1, "xs": 2, "lg": 4}, spacing="sm")
+        if sim_cards
+        else dmc.Text("No similar role peers found.", size="sm", c="dimmed"),
+        kicker="7D COSINE SIMILARITY",
+        title=f"Most Similar Players ({subrole})",
+        extra_header=dcc.Link(
+            dmc.Button("Explore All Similar →", size="xs", variant="subtle", color="lime"),
+            href=f"/similar-players?player={quote(str(unique_id))}",
+            style={"textDecoration": "none"},
+        ),
+        className="scout-band scout-band--flush",
     )
 
     # --------------------------------------------------
@@ -847,9 +888,8 @@ def update_player_profile(selected_name, metric_mode="per90", chart_type="pizza"
         "FINISHING & SHOT QUALITY",
         [
             _metric_row_item(player, "Goals", fmt_rate("Gls_per90", "Gls", 2), "Gls_per90_pct", "Gls_per90"),
-            _metric_row_item(player, "Shots", fmt_rate("Sh_per90", "Sh", 2), "Sh_per90_pct", "Sh_per90"),
             _metric_row_item(player, "Expected Goals (xG)", fmt_rate("xG_per90", "xG", 2), None, "xG_per90" if is_per90 else "xG"),
-            _metric_row_item(player, "Non-Penalty xG", fmt_rate("npxG_per90", "npxG", 2), "npxG_per90_pct", "npxG_per90"),
+            _metric_row_item(player, "Shots", fmt_rate("Sh_per90", "Sh", 2), "Sh_per90_pct", "Sh_per90"),
             _metric_row_item(player, "Chance Quality (npxG/Sh)", npxg_sh_text, "npxG/Sh_pct" if shots_total > 0 else None, "npxG/Sh"),
             _metric_row_item(player, "Goals minus xG", f"{_safe_num(player, 'G-xG'):+.2f} goals", "G-xG_pct" if shots_total > 0 else None, "G-xG"),
         ],
@@ -863,7 +903,6 @@ def update_player_profile(selected_name, metric_mode="per90", chart_type="pizza"
             _metric_row_item(player, "Expected Assists (xA)", fmt_rate("xA_per90", "xA", 2), "xA_per90_pct", "xA_per90"),
             _metric_row_item(player, "Key Passes", fmt_rate("KP_per90", "KP", 2), "KP_per90_pct", "KP_per90"),
             _metric_row_item(player, "Shot-Creating Actions", fmt_rate("SCA_per90", "SCA", 2), "SCA_per90_pct", "SCA_per90"),
-            _metric_row_item(player, "Goal-Creating Actions", fmt_rate("GCA_per90", "GCA", 2), "GCA_per90_pct", "GCA_per90"),
         ],
     )
 
@@ -874,7 +913,6 @@ def update_player_profile(selected_name, metric_mode="per90", chart_type="pizza"
             _metric_row_item(player, "Pass Completion %", f"{_safe_num(player, 'Cmp%'):.1f}%", "Cmp%_pct", "Cmp%"),
             _metric_row_item(player, "Touches", fmt_rate("Touches_per90", "Touches", 1), "Touches_per90_pct", None, "Total on-ball events recorded per 90 or season."),
             _metric_row_item(player, "Passes Received", fmt_rate("Rec_per90", "Rec", 1), "Rec_per90_pct", None, "Completed passes successfully controlled from teammates."),
-            _metric_row_item(player, "Passes Comp / Att", f"{int(_safe_num(player, 'Cmp')):,} / {int(_safe_num(player, 'Att')):,}", None, None, "Season completed passes vs total attempts."),
             _metric_row_item(player, "Miscontrols", fmt_rate("Mis_per90", "Mis", 2), "Mis_per90_pct", "Mis_per90"),
             _metric_row_item(player, "Dispossessed", fmt_rate("Dis_per90", "Dis", 2), "Dis_per90_pct", "Dis_per90"),
         ],
@@ -889,14 +927,6 @@ def update_player_profile(selected_name, metric_mode="per90", chart_type="pizza"
             _metric_row_item(player, "Successful Take-Ons", fmt_rate("Succ_per90", "Succ", 2), "Succ_per90_pct", "Succ_per90"),
             _metric_row_item(player, "Passes into Penalty Area", fmt_rate("PPA_per90", "PPA", 2), "PPA_per90_pct", "PPA_per90"),
             _metric_row_item(player, "Carries into Penalty Area", fmt_rate("CPA_per90", "CPA", 2), "CPA_per90_pct", "CPA_per90"),
-            _metric_row_item(
-                player,
-                "Passes into Final 3rd",
-                f"{(_safe_num(player, '1/3') / n90s if (is_per90 and n90s > 0) else _safe_num(player, '1/3')):.2f}{suffix_label}" if is_per90 else f"{int(_safe_num(player, '1/3'))}",
-                None,
-                None,
-                "Completed passes entering the attacking third.",
-            ),
         ],
     )
 
@@ -909,7 +939,6 @@ def update_player_profile(selected_name, metric_mode="per90", chart_type="pizza"
             _metric_row_item(player, "pAdj Clearances", fmt_rate("Clr_pAdj_per90", "Clr_pAdj", 2), "Clr_pAdj_per90_pct", "Clr_pAdj_per90"),
             _metric_row_item(player, "pAdj Ball Recoveries", fmt_rate("Recov_pAdj_per90", "Recov_pAdj", 2), "Recov_pAdj_per90_pct", "Recov_pAdj_per90"),
             _metric_row_item(player, "Aerial Duel Win %", won_pct_text, "Won%_pct" if aerial_total > 0 else None, "Won%"),
-            _metric_row_item(player, "Yellow / Red Cards", f"{int(_safe_num(player, 'CrdY'))}Y / {int(_safe_num(player, 'CrdR'))}R", None, None, "Disciplinary cautions and dismissals logged."),
         ],
     )
 
@@ -921,7 +950,6 @@ def update_player_profile(selected_name, metric_mode="per90", chart_type="pizza"
             _metric_row_item(player, "Matches Played", f"{mp}", None, None, "Total league appearances in 2024–25."),
             _metric_row_item(player, "Matches Started", f"{starts}", None, None, "Matches named in the starting XI."),
             _metric_row_item(player, "Total Minutes", f"{minutes:,} mins", None, None, "Verified Big 5 league minutes played."),
-            _metric_row_item(player, "90s Equivalent", f"{n90s:.1f} × 90m", None, None, "Exact minutes played divided by 90."),
             _metric_row_item(player, "Minutes per Match", f"{mins_per_match:.0f} mins", None, None, "Average minutes played per appearance."),
         ],
     )
@@ -930,14 +958,15 @@ def update_player_profile(selected_name, metric_mode="per90", chart_type="pizza"
         [
             dmc.Group(
                 [
-                    dmc.Text("ROLE-TAILORED METRICS", size="11px", fw=700, c="var(--tl-accent)", style={"letterSpacing": "0.06em"}),
+                    dmc.Text("ROLE-TAILORED METRICS", className="scout-section-kicker", style={"color": "var(--tl-accent)"}),
                     dmc.Badge(subrole, color="lime", variant="outline", size="xs"),
                 ],
                 gap="xs",
+                align="center",
             ),
             dmc.Text(
-                f"Primary focus for {subrole}: {', '.join(role_focus_labels)}. Defending uses pAdj Defending Actions; percentiles always benchmark per-90 rates within the {pos_name} cohort.",
-                size="11.5px",
+                f"Focus: {', '.join(role_focus_labels)} · Uses pAdj Defending Actions (hover labels for context).",
+                size="12px",
                 c="var(--tl-text-muted)",
             ),
         ],
@@ -945,13 +974,7 @@ def update_player_profile(selected_name, metric_mode="per90", chart_type="pizza"
         align="center",
         wrap="wrap",
         gap="xs",
-        p="xs",
         mb="md",
-        style={
-            "backgroundColor": "var(--tl-surface-secondary)",
-            "border": "1px solid var(--tl-border-subtle)",
-            "borderRadius": "6px",
-        },
     )
 
     def _ledger_table(rows_list):
@@ -968,10 +991,10 @@ def update_player_profile(selected_name, metric_mode="per90", chart_type="pizza"
                     ),
                     dmc.TableTbody([
                         dmc.TableTr([
-                            dmc.TableTd(dmc.Text(lbl, size="xs", fw=500)),
-                            dmc.TableTd(dmc.Text(tot_str, size="xs", fw=600, style={"fontVariantNumeric": "tabular-nums"}), style={"textAlign": "right"}),
-                            dmc.TableTd(dmc.Text(p90_str, size="xs", c="var(--tl-text-secondary)", style={"fontVariantNumeric": "tabular-nums"}), style={"textAlign": "right"}),
-                            dmc.TableTd(dmc.Text(pct_str, size="xs", fw=600, c="var(--tl-accent)" if pct_str != "—" else "var(--tl-text-muted)", style={"fontVariantNumeric": "tabular-nums"}), style={"textAlign": "right"}),
+                            dmc.TableTd(dmc.Text(lbl, size="13px", fw=500)),
+                            dmc.TableTd(dmc.Text(tot_str, size="13px", fw=600, style={"fontVariantNumeric": "tabular-nums"}), style={"textAlign": "right"}),
+                            dmc.TableTd(dmc.Text(p90_str, size="13px", c="var(--tl-text-secondary)", style={"fontVariantNumeric": "tabular-nums"}), style={"textAlign": "right"}),
+                            dmc.TableTd(dmc.Text(pct_str, size="13px", fw=600, c="var(--tl-accent)" if pct_str != "—" else "var(--tl-text-muted)", style={"fontVariantNumeric": "tabular-nums"}), style={"textAlign": "right"}),
                         ])
                         for lbl, tot_str, p90_str, pct_str in rows_list
                     ]),
@@ -984,17 +1007,35 @@ def update_player_profile(selected_name, metric_mode="per90", chart_type="pizza"
     def _pct_s(col):
         return f"{_safe_num(player, col):.0f}th" if (col and col in player and pd.notna(player.get(col))) else "—"
 
-    stats_grid = dmc.Box(
+    # Pick top 2 role-primary stat categories to keep default view crisp & scannable
+    if str(pos).upper() == "FW":
+        primary_cats = [cat_scoring, cat_creation]
+    elif str(pos).upper() == "DF":
+        primary_cats = [cat_defending, cat_progression]
+    else:
+        primary_cats = [cat_creation, cat_progression]
+
+    stats_section = dmc.Box(
         [
             role_banner,
             dmc.Tabs(
                 [
                     dmc.TabsList(
                         [
-                            dmc.TabsTab("6 Performance Categories", value="categories"),
+                            dmc.TabsTab("Role Highlights", value="highlights"),
+                            dmc.TabsTab("All 6 Categories", value="categories"),
                             dmc.TabsTab("Complete Season Ledger", value="ledger"),
+                            dmc.TabsTab(f"Similar Players ({len(sim_cards)})", value="similar"),
                         ],
                         mb="md",
+                    ),
+                    dmc.TabsPanel(
+                        dmc.SimpleGrid(
+                            primary_cats,
+                            cols={"base": 1, "md": 2},
+                            spacing="md",
+                        ),
+                        value="highlights",
                     ),
                     dmc.TabsPanel(
                         dmc.SimpleGrid(
@@ -1029,11 +1070,17 @@ def update_player_profile(selected_name, metric_mode="per90", chart_type="pizza"
                         ]),
                         value="ledger",
                     ),
+                    dmc.TabsPanel(
+                        similar_strip,
+                        value="similar",
+                    ),
                 ],
-                value="categories",
+                value="highlights",
             ),
         ]
     )
+
+    stats_grid = stats_section
 
     compare_href = f"/player-comparison?player1={quote(str(unique_id))}"
     similar_href = f"/similar-players?player={quote(str(unique_id))}"
@@ -1054,29 +1101,90 @@ def update_player_profile(selected_name, metric_mode="per90", chart_type="pizza"
 # SHORTLIST BOOKMARKING CALLBACKS
 # --------------------------------------------------
 
-@callback(
+clientside_callback(
+    """
+    function(playerName, chartType, metricMode) {
+        if (window.location && window.location.pathname === "/player-profile" && playerName) {
+            var params = new URLSearchParams();
+            params.set("player", playerName);
+            if (chartType && chartType !== "pizza") {
+                params.set("chart", chartType);
+            }
+            if (metricMode && metricMode !== "per90") {
+                params.set("mode", metricMode);
+            }
+            var nextUrl = "/player-profile?" + params.toString();
+            if (window.location.pathname + window.location.search !== nextUrl) {
+                window.history.replaceState(null, "", nextUrl);
+            }
+        }
+        return window.dash_clientside.no_update;
+    }
+    """,
+    Output("profile-url-sync-sink", "data"),
+    Input("profile-player-select", "value"),
+    Input("profile-chart-type-toggle", "value"),
+    Input("profile-metric-mode", "value"),
+    prevent_initial_call=True,
+)
+
+
+clientside_callback(
+    """
+    function(_pathname, indexData) {
+        var players = (indexData && indexData.players) ? indexData.players : [];
+        return players.map(function(rec) {
+            return {
+                label: rec.p + " · " + rec.s + " (" + rec.pos + ")",
+                value: rec.u
+            };
+        });
+    }
+    """,
+    Output("profile-player-select", "data"),
+    Input("url", "pathname"),
+    State("cmd-palette-index", "data"),
+)
+
+
+clientside_callback(
+    """
+    function(openClicks, cancelClicks, selectedName, shortlistData) {
+        var ctx = window.dash_clientside.callback_context;
+        var trig = (ctx && ctx.triggered_id) || (ctx && ctx.triggered && ctx.triggered.length ? ctx.triggered[0].prop_id.split(".")[0] : "");
+        if (trig === "profile-open-shortlist-btn") {
+            var tier = "A-List Target";
+            var notes = "";
+            if (Array.isArray(shortlistData) && selectedName) {
+                for (var i = 0; i < shortlistData.length; i++) {
+                    if (shortlistData[i] && shortlistData[i].player === selectedName) {
+                        tier = shortlistData[i].tier || "A-List Target";
+                        notes = shortlistData[i].notes || "";
+                        break;
+                    }
+                }
+            }
+            return [true, selectedName ? ("Player: " + selectedName) : "", null, tier, notes];
+        }
+        return [false, "", window.dash_clientside.no_update, window.dash_clientside.no_update, window.dash_clientside.no_update];
+    }
+    """,
     Output("profile-shortlist-modal", "opened"),
     Output("profile-modal-player-title", "children"),
+    Output("profile-shortlist-feedback", "children", allow_duplicate=True),
+    Output("profile-modal-tier", "value"),
+    Output("profile-modal-notes", "value"),
     Input("profile-open-shortlist-btn", "n_clicks"),
     Input("profile-modal-cancel", "n_clicks"),
     State("profile-player-select", "value"),
+    State("scout-shortlists", "data"),
     prevent_initial_call=True,
 )
-def toggle_profile_shortlist_modal(open_clicks, cancel_clicks, selected_name):
-    ctx = dash.callback_context
-    if not ctx.triggered:
-        return False, ""
-    button_id = ctx.triggered_id
-    if button_id == "profile-open-shortlist-btn":
-        player = get_player_by_name(selected_name)
-        title = f"Player: {player['Player']} ({player['Squad']} · {player.get('SubRole', player['Pos'])})" if player is not None else ""
-        return True, title
-    return False, ""
 
 
 @callback(
     Output("scout-shortlists", "data", allow_duplicate=True),
-    Output("profile-shortlist-feedback", "children"),
+    Output("profile-shortlist-feedback", "children", allow_duplicate=True),
     Input("profile-modal-submit", "n_clicks"),
     State("profile-player-select", "value"),
     State("profile-modal-tier", "value"),
@@ -1126,6 +1234,77 @@ def save_candidate_to_store(current_data, player_name, tier, notes):
         })
 
     return updated
+
+
+@callback(
+    Output("profile-portrait-modal", "opened"),
+    Output("profile-portrait-modal-body", "children"),
+    Input({"type": "profile-portrait-btn", "id": ALL}, "n_clicks"),
+    prevent_initial_call=True,
+)
+def open_profile_portrait_lightbox(n_clicks_list):
+    if not ctx.triggered or not any(n_clicks_list or []):
+        return dash.no_update, dash.no_update
+    trig_val = ctx.triggered[0].get("value")
+    if not trig_val:
+        return dash.no_update, dash.no_update
+    trig_id = ctx.triggered_id
+    if not isinstance(trig_id, dict):
+        return dash.no_update, dash.no_update
+    uid = trig_id.get("id")
+    url = get_player_portrait_url(uid)
+    meta = get_player_image_metadata(uid) or {}
+    if url == PLACEHOLDER_URL:
+        return dash.no_update, dash.no_update
+
+    dims = f"{meta.get('width', '?')}×{meta.get('height', '?')}px"
+    src_url = meta.get("original_url")
+    body = dmc.Stack(
+        [
+            dmc.Box(
+                dmc.Image(
+                    src=url,
+                    alt=str(uid),
+                    fit="contain",
+                    h=300,
+                    radius="sm",
+                    style={"backgroundColor": "#141814", "border": "1px solid var(--tl-border)"},
+                )
+            ),
+            dmc.Stack(
+                [
+                    dmc.Text(str(uid), fw=700, size="sm", c="var(--tl-text-primary)"),
+                    dmc.Text(
+                        f"Source: {meta.get('source', 'Wikimedia Commons')} · Resolution: {dims}",
+                        size="xs",
+                        c="var(--tl-text-muted)",
+                    ),
+                    dmc.Text(
+                        f"Attribution: {meta.get('attribution', 'Unknown')} ({meta.get('license', 'CC')})",
+                        size="xs",
+                        c="var(--tl-text-secondary)",
+                    ),
+                    *(
+                        [
+                            dmc.Anchor(
+                                "View original Wikimedia Commons file →",
+                                href=src_url,
+                                target="_blank",
+                                attributes={"rel": "noopener noreferrer"},
+                                size="xs",
+                                c="lime",
+                            )
+                        ]
+                        if src_url
+                        else []
+                    ),
+                ],
+                gap=4,
+            ),
+        ],
+        gap="sm",
+    )
+    return True, body
 
 
 @callback(

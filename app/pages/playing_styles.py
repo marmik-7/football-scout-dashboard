@@ -16,7 +16,7 @@ from app.utils.styling import (
     render_dossier_action_link,
 )
 from app.utils.charts import build_pca_cluster_scatter, build_cluster_dna_radar
-from app.utils.player_portraits import render_player_portrait
+from app.utils.player_portraits import render_player_visual
 
 dash.register_page(__name__, path="/playing-styles", name="Playing Styles", title="Playing Styles — TOUCHLINE")
 
@@ -97,29 +97,34 @@ def layout():
             # INTERACTIVE ARCHETYPE CARDS
             html.Div(id="styles-cards-container", style={"marginBottom": "18px"}),
 
-            # PCA PROJECTION + DNA RADAR
-            dmc.Grid(
-                [
-                    dmc.GridCol(
-                        create_workspace_band(
-                            html.Div(
-                                dcc.Graph(
-                                    id="styles-pca-scatter",
-                                    config={"displayModeBar": False, "responsive": True},
-                                    responsive=True,
-                                    style={"height": "390px", "width": "100%"},
-                                ),
-                                className="scout-chart-container",
-                            ),
-                            kicker="2D SPATIAL PROJECTION",
-                            title="Principal Component Analysis (PCA)",
-                            subtitle="Attribute variance projection across Principal Component 1 and Principal Component 2",
-                            className="scout-surface-panel",
+            # TABBED SPATIAL & ARCHETYPE VISUALIZATION
+            create_workspace_band(
+                dmc.Tabs(
+                    value="pca",
+                    children=[
+                        dmc.TabsList(
+                            [
+                                dmc.TabsTab("2D Spatial Projection (PCA)", value="pca"),
+                                dmc.TabsTab("Archetype DNA Radar", value="dna"),
+                            ],
+                            mb="sm",
                         ),
-                        span={"base": 12, "lg": 7},
-                    ),
-                    dmc.GridCol(
-                        create_workspace_band(
+                        dmc.TabsPanel(
+                            [
+                                html.Div(
+                                    dcc.Graph(
+                                        id="styles-pca-scatter",
+                                        config={"displayModeBar": False, "responsive": True},
+                                        responsive=True,
+                                        style={"height": "390px", "width": "100%"},
+                                    ),
+                                    className="scout-chart-container",
+                                ),
+                                html.Div(id="styles-selected-banner", style={"marginTop": "10px"}),
+                            ],
+                            value="pca",
+                        ),
+                        dmc.TabsPanel(
                             html.Div(
                                 dcc.Graph(
                                     id="styles-dna-radar",
@@ -129,17 +134,15 @@ def layout():
                                 ),
                                 className="scout-chart-container",
                             ),
-                            kicker="CENTROID SHAPE",
-                            title="Archetype DNA Radar",
-                            subtitle="7-axis empirical mean percentile profile per cluster",
-                            className="scout-surface-panel",
+                            value="dna",
                         ),
-                        span={"base": 12, "lg": 5},
-                    ),
-                ],
-                gap="md",
-                align="stretch",
-                mb="lg",
+                    ],
+                ),
+                kicker="TACTICAL SPACE & ARCHETYPE SHAPE",
+                title="Cluster Projection & DNA",
+                subtitle="Click any player dot in PCA space to lock the locator and jump to their profile.",
+                className="scout-surface-panel",
+                style={"marginBottom": "20px"},
             ),
 
             # TABBED ROSTER & CLUSTER CENTROIDS TABLE
@@ -148,7 +151,7 @@ def layout():
                     value="roster",
                     children=[
                         dmc.TabsList([
-                            dmc.TabsTab("Representative Roster (Top 12)", value="roster"),
+                            dmc.TabsTab("Representative Roster (Top 8)", value="roster"),
                             dmc.TabsTab("Cluster Centroids (7D Means)", value="centroids"),
                         ]),
                         dmc.TabsPanel(
@@ -187,6 +190,80 @@ def update_locator_dropdown(pos):
 
 
 @callback(
+    Output("styles-player-locator", "value", allow_duplicate=True),
+    Input("styles-pca-scatter", "clickData"),
+    prevent_initial_call=True,
+)
+def locate_player_from_pca_click(click_data):
+    if not click_data or not click_data.get("points"):
+        return dash.no_update
+    pt = click_data["points"][0]
+    cdata = pt.get("customdata")
+    if isinstance(cdata, (list, tuple)) and len(cdata) >= 2:
+        return str(cdata[1])
+    return dash.no_update
+
+
+@callback(
+    Output("styles-selected-banner", "children"),
+    Input("styles-player-locator", "value"),
+    Input("styles-pos-select", "value"),
+)
+def render_located_player_banner(locator_player, pos):
+    if not locator_player or locator_player == "NONE":
+        return dmc.Text(
+            "Tip: Click any point in the PCA scatter plot or choose a player above to inspect coordinates and jump directly to their profile.",
+            size="11px",
+            c="var(--tl-text-muted)",
+        )
+    matches = df[(df["Pos"] == (pos or "FW")) & (df["Player"] == locator_player)]
+    if matches.empty:
+        return html.Div()
+    row = matches.iloc[0]
+    uid = str(row["Player_Unique"])
+    enc_uid = quote(uid)
+    return dmc.Group(
+        [
+            dmc.Group(
+                [
+                    render_player_visual(uid, pos=row["Pos"], width=36, height=45, radius=6, aspect="4:5"),
+                    dmc.Badge("LOCATED", size="xs", color="lime", variant="light"),
+                    dmc.Text(f"{row['Player']} · {row['Squad']}", size="xs", fw=600, c="var(--tl-text-primary)"),
+                    dmc.Text(
+                        f"({row.get('PlayingStyle_Name', '')} · PC1 {float(row['PC1']):.2f}, PC2 {float(row['PC2']):.2f})",
+                        size="11px",
+                        c="var(--tl-text-muted)",
+                        style={"fontVariantNumeric": "tabular-nums"},
+                    ),
+                ],
+                gap="xs",
+                wrap="wrap",
+                align="center",
+            ),
+            dmc.Group(
+                [
+                    render_dossier_action_link(f"/player-profile?player={enc_uid}", label="Profile →"),
+                    render_dossier_action_link(f"/player-comparison?player1={enc_uid}", label="Compare →"),
+                    render_dossier_action_link(f"/similar-players?player={enc_uid}", label="Similar →"),
+                ],
+                gap="sm",
+                wrap="nowrap",
+            ),
+        ],
+        justify="space-between",
+        align="center",
+        wrap="wrap",
+        gap="xs",
+        p="xs",
+        style={
+            "backgroundColor": "var(--tl-surface-secondary)",
+            "border": "1px solid var(--tl-accent-border)",
+            "borderRadius": "6px",
+        },
+    )
+
+
+@callback(
     Output("styles-cluster-select", "value"),
     Input({"type": "style-cluster-btn", "index": ALL}, "n_clicks"),
     State("styles-cluster-select", "value"),
@@ -213,7 +290,6 @@ def select_cluster_from_card(clicks, current_cluster):
     Input("styles-pos-select", "value"),
     Input("styles-cluster-select", "value"),
     Input("styles-player-locator", "value"),
-    Input("theme-store", "data"),
 )
 def update_playing_styles(pos, cluster_filter, locator_player="NONE", theme="dark", scout_analyst_mode="scout", *args, **kwargs):
     if args and isinstance(args[0], str) and args[0] in ["dark", "light"]:
@@ -259,16 +335,6 @@ def update_playing_styles(pos, cluster_filter, locator_player="NONE", theme="dar
         elif is_dimmed:
             card_cls += " scout-archetype-card--dimmed"
 
-        portrait_chips = dmc.Group(
-            [
-                render_player_portrait(ar["Player_Unique"], width=28, height=35, radius=4)
-                for _, ar in anchor_df.iterrows()
-            ],
-            gap=4,
-            mt=6,
-            wrap="nowrap",
-        )
-
         cards.append(
             dmc.GridCol(
                 html.Button(
@@ -285,11 +351,11 @@ def update_playing_styles(pos, cluster_filter, locator_player="NONE", theme="dar
                             c="var(--tl-text-primary)",
                             mt=5,
                             fw=700,
-                            style={"fontSize": "14.5px", "letterSpacing": "-0.01em", "lineHeight": 1.25},
+                            style={"fontSize": "15px", "letterSpacing": "-0.01em", "lineHeight": 1.25},
                         ),
                         dmc.Text(
                             prof["summary"],
-                            size="11px",
+                            size="12px",
                             c="var(--tl-text-muted)",
                             mt=4,
                             lineClamp=2,
@@ -299,8 +365,7 @@ def update_playing_styles(pos, cluster_filter, locator_player="NONE", theme="dar
                             dmc.Badge(f"{top_2[0][0]} {top_2[0][1]:.0f}", size="xs", variant="light", color="lime"),
                             dmc.Badge(f"{top_2[1][0]} {top_2[1][1]:.0f}", size="xs", variant="outline", color="gray"),
                         ], gap=5, mt=8),
-                        portrait_chips,
-                        dmc.Text(anchors_str, size="10.5px", c="var(--tl-text-muted)", mt=5, lineClamp=1),
+                        dmc.Text(anchors_str, size="11px", c="var(--tl-text-muted)", mt=6, lineClamp=1),
                     ],
                     id={"type": "style-cluster-btn", "index": c_id},
                     type="button",
@@ -399,13 +464,13 @@ def update_playing_styles(pos, cluster_filter, locator_player="NONE", theme="dar
         style={"fontSize": "12px"},
     )
 
-    # 4. Roster Table
+    # 4. Streamlined Roster Table (Top 8 with key traits instead of 84 mini-bars)
     roster_df = pos_players.copy()
     if cluster_filter != "ALL":
         c_num = int(cluster_filter)
         roster_df = roster_df[roster_df["PlayingStyle_Cluster"] == c_num]
 
-    roster_df = roster_df.sort_values("Min", ascending=False).head(12)
+    roster_df = roster_df.sort_values("Min", ascending=False).head(8)
 
     thead_roster = dmc.TableThead(
         dmc.TableTr([
@@ -414,16 +479,20 @@ def update_playing_styles(pos, cluster_filter, locator_player="NONE", theme="dar
             dmc.TableTh("ARCHETYPE", style={"minWidth": "175px"}),
             dmc.TableTh("MIN"),
             dmc.TableTh("G+A"),
-            dmc.TableTh("FIN", style={"textAlign": "right"}),
-            dmc.TableTh("CRE", style={"textAlign": "right"}),
-            dmc.TableTh("PAS", style={"textAlign": "right"}),
-            dmc.TableTh("PRG", style={"textAlign": "right"}),
-            dmc.TableTh("DEF", style={"textAlign": "right"}),
-            dmc.TableTh("SEC", style={"textAlign": "right"}),
-            dmc.TableTh("AER", style={"textAlign": "right"}),
+            dmc.TableTh("KEY TRAITS"),
             dmc.TableTh("PROFILE", style={"textAlign": "center"}),
         ])
     )
+
+    trait_cols = [
+        ("Finishing", "Finishing_Score"),
+        ("Creativity", "Creativity_Score"),
+        ("Passing", "Passing_Score"),
+        ("Progression", "Progression_Score"),
+        ("Defending", "Defending_Score"),
+        ("Security", "BallSecurity_Score"),
+        ("Aerial", "Aerial_Score"),
+    ]
 
     roster_rows = []
     for _, r in roster_df.iterrows():
@@ -433,13 +502,18 @@ def update_playing_styles(pos, cluster_filter, locator_player="NONE", theme="dar
         ga = int(r.get("Gls", 0) + r.get("Ast", 0))
         mins = float(r.get("Min", 0))
         style_full = r.get("PlayingStyle_Name", f"Cluster {c_id}")
+        top_traits = sorted(
+            [(lbl, float(r.get(col, 50.0) or 50.0)) for lbl, col in trait_cols],
+            key=lambda x: x[1],
+            reverse=True,
+        )[:2]
 
         roster_rows.append(
             dmc.TableTr([
                 dmc.TableTd(render_candidate_cell(r, portrait_size=34, show_club=False, show_flag_age=False)),
                 dmc.TableTd([
                     dmc.Text(r["Squad"], size="xs", fw=600, c="var(--tl-text-primary)"),
-                    dmc.Text(r.get("Nation_Display", r["Nation_Clean"]), size="10.5px", c="dimmed", mt=1),
+                    dmc.Text(r.get("Nation_Display", r["Nation_Clean"]), size="11px", c="dimmed", mt=1),
                 ]),
                 dmc.TableTd(
                     dmc.Group([
@@ -449,13 +523,16 @@ def update_playing_styles(pos, cluster_filter, locator_player="NONE", theme="dar
                 ),
                 dmc.TableTd(dmc.Text(f"{int(mins):,}m", size="xs", c="dimmed", style={"fontVariantNumeric": "tabular-nums"})),
                 dmc.TableTd(dmc.Text(str(ga), size="xs", fw=700, style={"color": TEXT, "fontVariantNumeric": "tabular-nums"})),
-                render_percentile_cell(r["Finishing_Score"], show_bar=True),
-                render_percentile_cell(r["Creativity_Score"], show_bar=True),
-                render_percentile_cell(r["Passing_Score"], show_bar=True),
-                render_percentile_cell(r["Progression_Score"], show_bar=True),
-                render_percentile_cell(r["Defending_Score"], show_bar=True),
-                render_percentile_cell(r.get("BallSecurity_Score", 50.0), show_bar=True),
-                render_percentile_cell(r.get("Aerial_Score", 50.0), show_bar=True),
+                dmc.TableTd(
+                    dmc.Group(
+                        [
+                            dmc.Badge(f"{lbl} {val:.0f}", size="xs", variant="light", color="lime" if val >= 85 else "gray")
+                            for lbl, val in top_traits
+                        ],
+                        gap=6,
+                        wrap="nowrap",
+                    )
+                ),
                 dmc.TableTd(render_dossier_action_link(profile_url), style={"textAlign": "center"}),
             ])
         )

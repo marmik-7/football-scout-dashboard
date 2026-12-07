@@ -12,6 +12,7 @@ from dash import Dash, html, dcc, Input, Output, State, ctx, _dash_renderer
 import dash_mantine_components as dmc
 
 from app.utils.data_loader import get_all_player_names, load_data
+from app.utils.player_portraits import get_portrait_filename, get_player_initials, get_player_image_metadata
 from app.utils.styling import position_badge
 
 # Configure React 19 BEFORE creating Dash app
@@ -53,11 +54,28 @@ app.index_string = """<!DOCTYPE html>
 
 all_players = get_all_player_names()
 _cmd_df = load_data()
-_PLAYER_RECORDS = (
-    _cmd_df[["Player", "Player_Unique", "Squad", "Pos", "SubRole", "Comp"]]
+_PLAYER_RECORDS = []
+for _r in (
+    _cmd_df[["Player", "Player_Unique", "Squad", "Pos", "SubRole"]]
     .dropna(subset=["Player"])
     .to_dict("records")
-)
+):
+    _uid = str(_r["Player_Unique"])
+    _fname = get_portrait_filename(_uid)
+    _meta = get_player_image_metadata(_uid) if _fname else None
+    _rec = {
+        "u": _uid,
+        "p": str(_r["Player"]),
+        "s": str(_r.get("Squad", "")),
+        "pos": str(_r.get("Pos", "")),
+        "r": str(_r.get("SubRole", "")),
+        "i": get_player_initials(_uid),
+    }
+    if _fname:
+        _rec["f"] = _fname
+        if _meta and "focal_x" in _meta and "focal_y" in _meta:
+            _rec["fp"] = f"{int(_meta['focal_x'])}% {int(_meta['focal_y'])}%"
+    _PLAYER_RECORDS.append(_rec)
 
 ROUTE_BREADCRUMBS = {
     "/": "Home",
@@ -130,6 +148,17 @@ app.layout = dmc.MantineProvider(
             id="theme-store",
             storage_type="local",
             data="dark",
+        ),
+        dcc.Store(
+            id="cmd-palette-index",
+            storage_type="memory",
+            data={
+                "routes": [
+                    {"l": item["label"], "path": item["path"], "icon": item["icon"]}
+                    for item in NAV_ITEMS
+                ],
+                "players": _PLAYER_RECORDS,
+            },
         ),
         dcc.Store(
             id="sidebar-collapsed-store",
@@ -211,7 +240,7 @@ app.layout = dmc.MantineProvider(
                             dmc.Group(
                                 [
                                     dmc.ActionIcon(
-                                        html.Span("☰", style={"fontSize": "15px", "fontWeight": 600, "lineHeight": 1}),
+                                        html.Span("☰", id="mobile-burger-icon", style={"fontSize": "15px", "fontWeight": 600, "lineHeight": 1}),
                                         id="mobile-burger",
                                         n_clicks=0,
                                         variant="subtle",
@@ -282,8 +311,8 @@ app.layout = dmc.MantineProvider(
                                 [
                                     dmc.Select(
                                         id="header-global-search",
-                                        placeholder="Search player (/)",
-                                        data=[{"label": name, "value": name} for name in all_players],
+                                        placeholder="Search player, club, or role (/)",
+                                        data=[],
                                         searchable=True,
                                         clearable=True,
                                         size="sm",
@@ -444,10 +473,38 @@ app.layout = dmc.MantineProvider(
 )
 
 
-@app.callback(
+app.clientside_callback(
+    """
+    function(burgerClicks, desktopClicks, cmdRailClicks, pathname, isCollapsed, navbar) {
+        var ctx = window.dash_clientside.callback_context;
+        var trig = (ctx && ctx.triggered_id) || (ctx && ctx.triggered && ctx.triggered.length ? ctx.triggered[0].prop_id.split(".")[0] : "");
+        var nextNav = Object.assign({width: 240, breakpoint: "sm", collapsed: {mobile: true}}, navbar || {});
+        var curCollapsed = Object.assign({mobile: true}, nextNav.collapsed || {});
+        var mobHidden = curCollapsed.mobile !== undefined ? Boolean(curCollapsed.mobile) : true;
+        var collapsedBool = Boolean(isCollapsed);
+
+        if (trig === "mobile-burger") {
+            mobHidden = !mobHidden;
+            nextNav.collapsed = {mobile: mobHidden};
+        } else if (trig === "url") {
+            mobHidden = true;
+            nextNav.collapsed = {mobile: true};
+        } else if (trig === "desktop-rail-toggle" || trig === "cmd-action-rail") {
+            collapsedBool = !collapsedBool;
+            nextNav.width = collapsedBool ? 64 : 240;
+        }
+
+        return [
+            nextNav,
+            collapsedBool ? "scout-shell--rail-collapsed" : "",
+            mobHidden ? "☰" : "✕",
+            collapsedBool
+        ];
+    }
+    """,
     Output("app-shell", "navbar"),
     Output("app-shell", "className"),
-    Output("mobile-burger", "children"),
+    Output("mobile-burger-icon", "children"),
     Output("sidebar-collapsed-store", "data"),
     Input("mobile-burger", "n_clicks"),
     Input("desktop-rail-toggle", "n_clicks"),
@@ -457,26 +514,6 @@ app.layout = dmc.MantineProvider(
     State("app-shell", "navbar"),
     prevent_initial_call=True,
 )
-def sync_app_shell_rail(burger_clicks, desktop_clicks, cmd_rail_clicks, pathname, is_collapsed, navbar):
-    trig = ctx.triggered_id
-    navbar = dict(navbar or {"width": 240, "breakpoint": "sm", "collapsed": {"mobile": True}})
-    cur_collapsed = dict(navbar.get("collapsed") or {"mobile": True})
-    mob_hidden = bool(cur_collapsed.get("mobile", True))
-    collapsed_bool = bool(is_collapsed)
-
-    if trig == "mobile-burger":
-        mob_hidden = not mob_hidden
-        navbar["collapsed"] = {"mobile": mob_hidden}
-    elif trig == "url":
-        mob_hidden = True
-        navbar["collapsed"] = {"mobile": True}
-    elif trig in ("desktop-rail-toggle", "cmd-action-rail"):
-        collapsed_bool = not collapsed_bool
-        navbar["width"] = 64 if collapsed_bool else 240
-
-    burger_icon = html.Span("☰" if mob_hidden else "✕", style={"fontSize": "15px", "fontWeight": 600, "lineHeight": 1})
-    shell_cls = "scout-shell--rail-collapsed" if collapsed_bool else ""
-    return navbar, shell_cls, burger_icon, collapsed_bool
 
 
 @app.callback(
@@ -501,7 +538,20 @@ def update_active_nav(pathname):
     return active_flags + [crumb]
 
 
-@app.callback(
+app.clientside_callback(
+    """
+    function(triggerClicks, urlHref, railClicks, isOpened) {
+        var ctx = window.dash_clientside.callback_context;
+        var trig = (ctx && ctx.triggered_id) || (ctx && ctx.triggered && ctx.triggered.length ? ctx.triggered[0].prop_id.split(".")[0] : "");
+        if (trig === "header-cmd-trigger") {
+            return !Boolean(isOpened);
+        }
+        if (trig === "url" || trig === "cmd-action-rail") {
+            return false;
+        }
+        return Boolean(isOpened);
+    }
+    """,
     Output("cmd-palette-modal", "opened"),
     Input("header-cmd-trigger", "n_clicks"),
     Input("url", "href"),
@@ -509,138 +559,174 @@ def update_active_nav(pathname):
     State("cmd-palette-modal", "opened"),
     prevent_initial_call=True,
 )
-def toggle_command_palette(trigger_clicks, url_href, rail_clicks, is_opened):
-    trig = ctx.triggered_id
-    if trig == "header-cmd-trigger":
-        return not bool(is_opened)
-    if trig in ("url", "cmd-action-rail"):
-        return False
-    return bool(is_opened)
 
 
-@app.callback(
+app.clientside_callback(
+    """
+    function(query, indexData) {
+        var data = indexData || {routes: [], players: []};
+        var routes = data.routes || [];
+        var players = data.players || [];
+        var q = String(query || "").trim().toLowerCase();
+        var blocks = [];
+
+        function el(tag, props, children) {
+            return {
+                namespace: "dash_html_components",
+                type: tag,
+                props: Object.assign({}, props || {}, children !== undefined ? {children: children} : {})
+            };
+        }
+        function link(href, className, children, style) {
+            return {
+                namespace: "dash_core_components",
+                type: "Link",
+                props: {href: href, className: className || "", style: style || {textDecoration: "none"}, children: children}
+            };
+        }
+
+        var matchedRoutes = routes.filter(function(item) {
+            return !q || item.l.toLowerCase().indexOf(q) !== -1 || item.path.toLowerCase().indexOf(q) !== -1;
+        }).slice(0, 5);
+
+        if (matchedRoutes.length) {
+            blocks.push(el("Div", {className: "scout-section-kicker scout-cmd-kicker"}, "SECTIONS"));
+            matchedRoutes.forEach(function(item) {
+                blocks.push(
+                    link(
+                        item.path,
+                        "scout-cmd-result scout-cmd-nav-link scout-cmd-route-row",
+                        [
+                            el("Span", {className: "scout-cmd-route-left"}, [
+                                el("Span", {className: "scout-svg-icon scout-svg-icon--" + item.icon}),
+                                el("Span", {className: "scout-cmd-title"}, item.l)
+                            ]),
+                            el("Span", {className: "scout-cmd-path-pill"}, item.path)
+                        ]
+                    )
+                );
+            });
+        }
+
+        var matches = [];
+        if (q) {
+            for (var i = 0; i < players.length && matches.length < 7; i++) {
+                var rec = players[i];
+                if (
+                    rec.p.toLowerCase().indexOf(q) !== -1 ||
+                    rec.s.toLowerCase().indexOf(q) !== -1 ||
+                    rec.r.toLowerCase().indexOf(q) !== -1
+                ) {
+                    matches.push(rec);
+                }
+            }
+        } else {
+            var defaults = ["Kylian Mbappé", "Florian Wirtz", "Lamine Yamal", "Rodri", "Jude Bellingham", "William Saliba"];
+            var byName = {};
+            for (var j = 0; j < players.length; j++) {
+                if (!byName[players[j].p]) {
+                    byName[players[j].p] = players[j];
+                }
+            }
+            defaults.forEach(function(name) {
+                if (byName[name]) {
+                    matches.push(byName[name]);
+                }
+            });
+        }
+
+        if (matches.length) {
+            blocks.push(el("Div", {className: "scout-section-kicker scout-cmd-kicker", style: {marginTop: "10px"}}, "PLAYERS & ACTIONS"));
+            matches.forEach(function(rec) {
+                var enc = encodeURIComponent(rec.u);
+                var thumb = rec.f
+                    ? el("Img", {
+                        src: "/assets/players/" + rec.f,
+                        alt: rec.p,
+                        loading: "lazy",
+                        decoding: "async",
+                        className: "scout-cmd-thumb",
+                        style: rec.fp ? {objectPosition: rec.fp} : {}
+                    })
+                    : el("Span", {className: "scout-cmd-thumb-mono scout-cmd-pos--" + rec.pos}, rec.i || "?");
+                blocks.push(
+                    el("Div", {className: "scout-cmd-result scout-cmd-player-row"}, [
+                        link(
+                            "/player-profile?player=" + enc,
+                            "scout-cmd-nav-link scout-cmd-player-main",
+                            [
+                                thumb,
+                                el("Span", {className: "scout-cmd-pos scout-cmd-pos--" + rec.pos}, rec.pos),
+                                el("Span", {className: "scout-cmd-player-meta"}, [
+                                    el("Span", {className: "scout-cmd-title"}, rec.p),
+                                    el("Span", {className: "scout-cmd-subtitle"}, rec.s + " · " + rec.r)
+                                ])
+                            ]
+                        ),
+                        el("Div", {className: "scout-cmd-actions"}, [
+                            link("/player-comparison?player1=" + enc, "scout-cmd-action-pill scout-cmd-action-pill--cyan", "Compare"),
+                            link("/similar-players?player=" + enc, "scout-cmd-action-pill scout-cmd-action-pill--lime", "Similar")
+                        ])
+                    ])
+                );
+            });
+        } else if (q) {
+            blocks.push(el("Div", {className: "scout-cmd-empty"}, 'No players or sections matching "' + query + '".'));
+        }
+
+        return blocks;
+    }
+    """,
     Output("cmd-palette-results", "children"),
     Input("cmd-palette-input", "value"),
+    State("cmd-palette-index", "data"),
 )
-def render_command_palette_results(query):
-    q = str(query or "").strip().lower()
-    blocks = []
-
-    matched_routes = [
-        item for item in NAV_ITEMS
-        if not q or q in item["label"].lower() or q in item["path"].lower()
-    ]
-    if matched_routes[:6]:
-        blocks.append(dmc.Text("SECTIONS", className="scout-section-kicker", mb=4, px=4))
-        for item in matched_routes[:5]:
-            blocks.append(
-                dcc.Link(
-                    dmc.Group(
-                        [
-                            dmc.Group(
-                                [
-                                    html.Span(className=f"scout-svg-icon scout-svg-icon--{item['icon']}"),
-                                    dmc.Text(item["label"], size="xs", fw=600),
-                                ],
-                                gap="xs",
-                            ),
-                            dmc.Badge(item["path"], size="xs", variant="outline", color="gray"),
-                        ],
-                        justify="space-between",
-                        w="100%",
-                    ),
-                    href=item["path"],
-                    className="scout-cmd-result",
-                    style={"display": "block", "padding": "7px 10px", "textDecoration": "none", "color": "var(--tl-text-primary)"},
-                )
-            )
-
-    if q:
-        matches = [
-            rec for rec in _PLAYER_RECORDS
-            if q in str(rec["Player"]).lower()
-            or q in str(rec.get("Squad", "")).lower()
-            or q in str(rec.get("SubRole", "")).lower()
-        ][:7]
-    else:
-        default_names = ["Kylian Mbappé", "Florian Wirtz", "Lamine Yamal", "Rodri", "Jude Bellingham", "William Saliba"]
-        rec_map = {rec["Player"]: rec for rec in _PLAYER_RECORDS}
-        matches = [rec_map[n] for n in default_names if n in rec_map]
-
-    if matches:
-        blocks.append(dmc.Text("PLAYERS & ACTIONS", className="scout-section-kicker", mt="sm", mb=4, px=4))
-        for rec in matches:
-            uid = rec["Player_Unique"]
-            blocks.append(
-                dmc.Box(
-                    dmc.Group(
-                        [
-                            dcc.Link(
-                                dmc.Group(
-                                    [
-                                        position_badge(rec["Pos"], size="xs"),
-                                        dmc.Box(
-                                            [
-                                                dmc.Text(rec["Player"], size="xs", fw=600, c="var(--tl-text-primary)"),
-                                                dmc.Text(f"{rec['Squad']} · {rec['SubRole']}", size="11px", c="var(--tl-text-muted)"),
-                                            ]
-                                        ),
-                                    ],
-                                    gap="xs",
-                                ),
-                                href=f"/player-profile?player={quote(str(uid))}",
-                                style={"textDecoration": "none", "flex": 1, "minWidth": 0},
-                            ),
-                            dmc.Group(
-                                [
-                                    dcc.Link(
-                                        dmc.Badge("Compare", size="xs", variant="light", color="cyan"),
-                                        href=f"/player-comparison?player1={quote(str(uid))}",
-                                        style={"textDecoration": "none"},
-                                    ),
-                                    dcc.Link(
-                                        dmc.Badge("Similar", size="xs", variant="light", color="lime"),
-                                        href=f"/similar-players?player={quote(str(uid))}",
-                                        style={"textDecoration": "none"},
-                                    ),
-                                ],
-                                gap=5,
-                                wrap="nowrap",
-                            ),
-                        ],
-                        justify="space-between",
-                        align="center",
-                        wrap="nowrap",
-                    ),
-                    className="scout-cmd-result",
-                    p="xs",
-                )
-            )
-    elif q:
-        blocks.append(dmc.Text(f'No players or sections matching "{query}".', size="xs", c="dimmed", p="sm"))
-
-    return blocks
 
 
-@app.callback(
-    Output("url", "href"),
+app.clientside_callback(
+    """
+    function(indexData) {
+        var players = (indexData && indexData.players) ? indexData.players : [];
+        return players.map(function(rec) {
+            return {
+                label: rec.p + " · " + rec.s + " (" + rec.pos + ")",
+                value: rec.u
+            };
+        });
+    }
+    """,
+    Output("header-global-search", "data"),
+    Input("cmd-palette-index", "data"),
+)
+
+
+app.clientside_callback(
+    """
+    function(selectedName) {
+        if (selectedName && String(selectedName).trim()) {
+            return ["/player-profile?player=" + encodeURIComponent(String(selectedName).trim()), null];
+        }
+        return [window.dash_clientside.no_update, window.dash_clientside.no_update];
+    }
+    """,
+    Output("url", "href", allow_duplicate=True),
+    Output("header-global-search", "value"),
     Input("header-global-search", "value"),
     prevent_initial_call=True,
 )
-def jump_to_player_profile(selected_name):
-    if selected_name and str(selected_name).strip():
-        return f"/player-profile?player={quote(str(selected_name).strip())}"
-    return dash.no_update
 
 
-@app.callback(
+app.clientside_callback(
+    """
+    function(shortlistData, _pathname) {
+        var count = Array.isArray(shortlistData) ? shortlistData.length : 0;
+        return "Shortlist · " + count;
+    }
+    """,
     Output("header-shortlist-badge", "children"),
     Input("scout-shortlists", "data"),
     Input("url", "pathname"),
 )
-def update_header_shortlist_badge(shortlist_data, _pathname):
-    count = len(shortlist_data) if isinstance(shortlist_data, list) else 0
-    return f"Shortlist · {count}"
 
 
 if __name__ == "__main__":

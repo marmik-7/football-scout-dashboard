@@ -4,7 +4,7 @@ TOUCHLINE — Similar Players (/similar-players)
 plain-English similarity drivers, expandable tactical differences, and ranked candidates.
 """
 import dash
-from dash import html, dcc, callback, Input, Output, State
+from dash import html, dcc, callback, clientside_callback, Input, Output, State
 import dash_mantine_components as dmc
 from urllib.parse import quote, unquote
 
@@ -33,7 +33,7 @@ from app.utils.styling import (
     render_dossier_action_link,
     position_badge,
 )
-from app.utils.player_portraits import render_player_portrait
+from app.utils.player_portraits import render_player_visual
 from app.utils.metric_definitions import get_sample_size_badge
 
 dash.register_page(__name__, path="/similar-players", name="Similar Players", order=5)
@@ -68,6 +68,7 @@ def layout(player=None, **kwargs):
 
     return dmc.Container(
         [
+            dcc.Store(id="similar-url-sync-sink", storage_type="memory"),
             create_page_header(
                 eyebrow="ANALYZE // STATISTICAL PROFILE MATCHING",
                 title="Similar Players",
@@ -84,8 +85,8 @@ def layout(player=None, **kwargs):
                                 dmc.Select(
                                     id="similar-ref-player",
                                     label="Reference Player",
-                                    placeholder="Search benchmark player...",
-                                    data=[{"label": p, "value": p} for p in all_player_names],
+                                    placeholder="Search player, club, or position...",
+                                    data=[{"label": default_ref, "value": default_ref}] if default_ref else [],
                                     value=default_ref,
                                     searchable=True,
                                     allowDeselect=False,
@@ -194,7 +195,7 @@ def layout(player=None, **kwargs):
                                             {"label": "Top 15 Candidates", "value": "15"},
                                             {"label": "Top 20 Candidates", "value": "20"},
                                         ],
-                                        value="10",
+                                        value="5",
                                         allowDeselect=False,
                                     ),
                                     span={"base": 12, "sm": 6, "md": 3},
@@ -318,17 +319,57 @@ def layout(player=None, **kwargs):
     )
 
 
-@callback(
+clientside_callback(
+    """
+    function(_pathname, indexData) {
+        var players = (indexData && indexData.players) ? indexData.players : [];
+        return players.map(function(rec) {
+            return {
+                label: rec.p + " · " + rec.s + " (" + rec.pos + ")",
+                value: rec.u
+            };
+        });
+    }
+    """,
+    Output("similar-ref-player", "data"),
+    Input("url", "pathname"),
+    State("cmd-palette-index", "data"),
+)
+
+
+clientside_callback(
+    """
+    function(nClicks, opened) {
+        return !Boolean(opened);
+    }
+    """,
     Output("similar-advanced-collapse", "opened"),
     Input("similar-filter-drawer-btn", "n_clicks"),
     State("similar-advanced-collapse", "opened"),
     prevent_initial_call=True,
 )
-def toggle_similar_filter_drawer(n_clicks, opened):
-    return not bool(opened)
+
+clientside_callback(
+    """
+    function(refPlayer) {
+        if (window.location && window.location.pathname === "/similar-players" && refPlayer) {
+            var params = new URLSearchParams();
+            params.set("player", refPlayer);
+            var nextUrl = "/similar-players?" + params.toString();
+            if (window.location.pathname + window.location.search !== nextUrl) {
+                window.history.replaceState(null, "", nextUrl);
+            }
+        }
+        return window.dash_clientside.no_update;
+    }
+    """,
+    Output("similar-url-sync-sink", "data"),
+    Input("similar-ref-player", "value"),
+    prevent_initial_call=True,
+)
 
 
-def _render_anchor_card(ref_player, best_match=None, best_sim_pct=None, sim_explanation=None):
+def _render_anchor_card(ref_player, best_match=None, best_sim_pct=None, sim_explanation=None, multi_compare_href=None):
     """Build the bridged Reference Benchmark <-> #1 Match summary card."""
     ref_name = ref_player.get("Player", "Unknown")
     ref_unique = ref_player.get("Player_Unique", ref_name)
@@ -363,7 +404,7 @@ def _render_anchor_card(ref_player, best_match=None, best_sim_pct=None, sim_expl
                     ),
                     dmc.Group(
                         [
-                            render_player_portrait(ref_unique, width=56, height=70, aspect="4:5", radius=6),
+                            render_player_visual(ref_unique, pos=ref_pos, ring_color="#B8F34A", width=56, height=70, aspect="4:5", radius=6),
                             dmc.Stack(
                                 [
                                     dmc.Text(ref_name, size="md", fw=700, c=TEXT, lh=1.2),
@@ -453,29 +494,17 @@ def _render_anchor_card(ref_player, best_match=None, best_sim_pct=None, sim_expl
                     ),
                     dmc.Group(
                         [
-                            render_player_portrait(m_unique, width=56, height=70, aspect="4:5", radius=6),
+                            render_player_visual(m_unique, pos=best_match.get("Pos"), ring_color="#6EC4DB", width=56, height=70, aspect="4:5", radius=6),
                             dmc.Stack(
                                 [
                                     dmc.Text(m_name, size="md", fw=700, c=TEXT, lh=1.2),
                                     dmc.Text(f"{m_club} · {m_comp}", size="xs", c=MUTED),
                                     dmc.Group(
                                         [
-                                            dmc.Text(f"{m_subrole} · {m_flag} Age {m_age} · {m_min:,}'", size="11px", c=MUTED),
+                                            dmc.Text(f"{m_subrole} · {m_flag} Age {m_age} · {m_min:,}'", size="12px", c=MUTED),
                                             *([m_sample] if m_sample else []),
                                         ],
                                         gap=6,
-                                    ),
-                                    *(
-                                        [
-                                            dmc.Text(
-                                                f"Shared: {top_shared[0]}" if top_shared else f"Diff: {top_diff[0]}",
-                                                size="11px",
-                                                c=TEXT,
-                                                lh=1.35,
-                                            )
-                                        ]
-                                        if (top_shared or top_diff)
-                                        else []
                                     ),
                                 ],
                                 gap=3,
@@ -497,6 +526,7 @@ def _render_anchor_card(ref_player, best_match=None, best_sim_pct=None, sim_expl
                     ),
                 ],
                 gap="md",
+                wrap="wrap",
                 mt="sm",
             ),
         ],
@@ -637,7 +667,6 @@ def _render_drivers_and_notes(sim_explanation: dict, effective_mode: str):
     Input("similar-comp-filter", "value"),
     Input("similar-age-filter", "value"),
     Input("similar-top-n", "value"),
-    Input("theme-store", "data"),
     Input("similar-view-mode", "value"),
 )
 def update_similar_players(
@@ -648,8 +677,8 @@ def update_similar_players(
     comp_filter,
     max_age,
     top_n,
-    theme="dark",
     local_view_mode="scout",
+    theme="dark",
     **kwargs,
 ):
     effective_mode = "analyst" if (local_view_mode == "analyst" or kwargs.get("scout_analyst_mode") == "analyst") else "scout"
@@ -694,11 +723,26 @@ def update_similar_players(
     best_sim_pct = float(best_match["Similarity_Pct"])
     sim_explanation = explain_similarity(ref_player, best_match)
 
-    banner = _render_anchor_card(ref_player, best_match=best_match, best_sim_pct=best_sim_pct, sim_explanation=sim_explanation)
+    ref_unique_str = str(ref_player.get("Player_Unique", ref_player.get("Player", "")))
+    top_compare_ids = [ref_unique_str] + [
+        str(r.get("Player_Unique", r.get("Player", "")))
+        for _, r in sim_results.head(3).iterrows()
+    ]
+    multi_compare_href = (
+        f"/player-comparison?players={quote('|'.join(top_compare_ids), safe='|')}"
+        if len(top_compare_ids) >= 3
+        else None
+    )
+
+    banner = _render_anchor_card(
+        ref_player,
+        best_match=best_match,
+        best_sim_pct=best_sim_pct,
+        sim_explanation=sim_explanation,
+        multi_compare_href=multi_compare_href,
+    )
     radar_fig = build_radar_chart([ref_player, best_match], include_position_avg=False, height=390, theme=theme)
     methodology = _render_drivers_and_notes(sim_explanation, effective_mode)
-
-    ref_unique_str = str(ref_player.get("Player_Unique", ref_player.get("Player", "")))
     header = dmc.TableThead(
         dmc.TableTr(
             [
@@ -706,8 +750,7 @@ def update_similar_players(
                 dmc.TableTh("Player"),
                 dmc.TableTh("Match", style={"textAlign": "center"}),
                 dmc.TableTh("Role & Club"),
-                dmc.TableTh("Shared Profile"),
-                dmc.TableTh("Key Differences"),
+                dmc.TableTh("Top Matching Traits"),
                 dmc.TableTh("Actions", style={"textAlign": "right"}),
             ]
         )
@@ -725,6 +768,11 @@ def update_similar_players(
         cand_comp = clean_competition_name(row.get("Comp", ""))
         cand_min = int(row.get("Min", 0))
         shared_txt, diff_txt = summarize_match_pair(ref_player, row)
+        top_cand_dims = sorted(
+            [(attr, float(row.get(col, 50.0) or 50.0)) for attr, col in ATTRIBUTE_COLUMNS.items()],
+            key=lambda x: x[1],
+            reverse=True,
+        )[:2]
 
         rows.append(
             dmc.TableTr(
@@ -748,18 +796,27 @@ def update_similar_players(
                     dmc.TableTd(
                         dmc.Stack(
                             [
-                                dmc.Group([position_badge(cand_pos), dmc.Text(f"{cand_min:,}'", size="10.5px", c=MUTED, style={"fontVariantNumeric": "tabular-nums"})], gap=6),
-                                dmc.Text(cand_subrole, size="11px", c=TEXT, fw=500),
-                                dmc.Text(f"{cand_club} · {cand_comp}", size="10.5px", c=MUTED),
+                                dmc.Group([position_badge(cand_pos), dmc.Text(f"{cand_min:,}'", size="11px", c=MUTED, style={"fontVariantNumeric": "tabular-nums"})], gap=6),
+                                dmc.Text(f"{cand_subrole} · {cand_club} ({cand_comp})", size="12px", c=TEXT, fw=500),
                             ],
-                            gap=2,
+                            gap=3,
                         )
                     ),
                     dmc.TableTd(
-                        dmc.Text(shared_txt, size="11.5px", c=TEXT, lh=1.35, style={"minWidth": "170px", "maxWidth": "240px"})
-                    ),
-                    dmc.TableTd(
-                        dmc.Text(diff_txt, size="11.5px", c=MUTED, lh=1.35, style={"minWidth": "180px", "maxWidth": "250px"})
+                        dmc.Tooltip(
+                            dmc.Group(
+                                [
+                                    dmc.Badge(f"{d_name} {d_val:.0f}", size="xs", color="lime", variant="light")
+                                    for d_name, d_val in top_cand_dims
+                                ],
+                                gap=6,
+                                wrap="wrap",
+                            ),
+                            label=f"Shared: {shared_txt} | Diff: {diff_txt}",
+                            multiline=True,
+                            w=300,
+                            withArrow=True,
+                        )
                     ),
                     dmc.TableTd(
                         dmc.Group(

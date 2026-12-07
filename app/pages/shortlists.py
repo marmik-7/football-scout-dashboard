@@ -4,7 +4,7 @@ Saved player watchlist with interactive tier filter pills, Cards & Table views,
 inline tier/note editing backed by browser localStorage, and CSV export.
 """
 import dash
-from dash import html, dcc, callback, Input, Output, State, ALL, ctx
+from dash import html, dcc, callback, clientside_callback, Input, Output, State, ALL, ctx
 import dash_mantine_components as dmc
 import pandas as pd
 from urllib.parse import quote
@@ -33,7 +33,7 @@ from app.utils.styling import (
     position_badge,
     get_percentile_tier,
 )
-from app.utils.player_portraits import render_player_portrait
+from app.utils.player_portraits import render_player_visual
 
 dash.register_page(__name__, path="/shortlists", name="Shortlists", order=7)
 
@@ -106,8 +106,8 @@ def layout():
                             dmc.Select(
                                 id="shortlist-modal-player",
                                 label="Player",
-                                placeholder="Search and select player...",
-                                data=[{"label": name, "value": name} for name in all_player_names],
+                                placeholder="Search player, club, or position...",
+                                data=[{"label": all_player_names[0], "value": all_player_names[0]}] if all_player_names else [],
                                 value=all_player_names[0] if all_player_names else None,
                                 searchable=True,
                                 allowDeselect=False,
@@ -141,6 +141,50 @@ def layout():
                 ],
             ),
 
+            # EDIT PLAYER MODAL
+            dcc.Store(id="shortlist-edit-player", storage_type="memory"),
+            dmc.Modal(
+                id="shortlist-edit-modal",
+                title=dmc.Text("Edit Shortlist Entry", size="sm", fw=700, c=TEXT),
+                opened=False,
+                centered=True,
+                radius="sm",
+                styles={
+                    "content": {"backgroundColor": SURFACE, "border": f"1px solid {BORDER}"},
+                    "header": {"backgroundColor": SURFACE, "borderBottom": f"1px solid {BORDER}"},
+                },
+                children=[
+                    dmc.Stack(
+                        [
+                            dmc.Text(id="shortlist-edit-player-label", size="sm", fw=700, c=ACCENT),
+                            dmc.Select(
+                                id="shortlist-edit-tier",
+                                label="Priority Tier",
+                                data=[{"label": t["label"], "value": t["value"]} for t in ALL_TIER_OPTIONS],
+                                value="A-List Target",
+                                allowDeselect=False,
+                            ),
+                            dmc.Textarea(
+                                id="shortlist-edit-notes",
+                                label="Scouting Note",
+                                placeholder="Add tactical note, role fit, or follow-up observation...",
+                                minRows=3,
+                                autosize=True,
+                            ),
+                            dmc.Group(
+                                [
+                                    dmc.Button("Cancel", id="shortlist-edit-cancel", variant="subtle", color="gray", size="xs"),
+                                    dmc.Button("Save Changes", id="shortlist-edit-save", variant="filled", color="lime", size="xs", c="#101310"),
+                                ],
+                                justify="flex-end",
+                                mt="xs",
+                            ),
+                        ],
+                        gap="sm",
+                    ),
+                ],
+            ),
+
             # TIER SUMMARY FILTER STRIP
             html.Div(id="shortlist-metrics-container", style={"marginBottom": "14px"}),
 
@@ -153,6 +197,7 @@ def layout():
                                 id="shortlist-search",
                                 placeholder="Search saved players or notes...",
                                 value="",
+                                debounce=300,
                                 leftSection=dmc.Text("⌕", size="sm", fw=700, c=MUTED),
                                 leftSectionPointerEvents="none",
                             ),
@@ -241,17 +286,40 @@ def layout():
 
             dcc.Download(id="shortlist-download-csv"),
             dcc.Download(id="shortlist-download-pdf"),
-            html.Div(id="shortlist-feedback-banner"),
+            html.Div(id="shortlist-feedback-banner", className="scout-toast-slot"),
 
             # ACTIVE SHORTLIST CONTENT
-            html.Div(id="shortlist-table-container", className="scout-table-scroll"),
+            html.Div(id="shortlist-table-container"),
         ],
         fluid=True,
         p=0,
     )
 
 
-@callback(
+clientside_callback(
+    """
+    function(_pathname, indexData) {
+        var players = (indexData && indexData.players) ? indexData.players : [];
+        return players.map(function(rec) {
+            return {
+                label: rec.p + " · " + rec.s + " (" + rec.pos + ")",
+                value: rec.u
+            };
+        });
+    }
+    """,
+    Output("shortlist-modal-player", "data"),
+    Input("url", "pathname"),
+    State("cmd-palette-index", "data"),
+)
+
+
+clientside_callback(
+    """
+    function(nOpen, nCancel, nSubmit, isOpen) {
+        return !Boolean(isOpen);
+    }
+    """,
     Output("shortlist-add-modal", "opened"),
     Input("shortlist-open-add-btn", "n_clicks"),
     Input("shortlist-modal-cancel", "n_clicks"),
@@ -259,8 +327,6 @@ def layout():
     State("shortlist-add-modal", "opened"),
     prevent_initial_call=True,
 )
-def toggle_shortlist_modal(n_open, n_cancel, n_submit, is_open):
-    return not bool(is_open)
 
 
 @callback(
@@ -345,84 +411,69 @@ def remove_player_from_shortlist(n_clicks_list, current_data):
 
 
 @callback(
-    Output("scout-shortlists", "data", allow_duplicate=True),
-    Input({"type": "shortlist-tier-edit", "index": ALL}, "value"),
+    Output("shortlist-edit-modal", "opened"),
+    Output("shortlist-edit-player", "data"),
+    Output("shortlist-edit-player-label", "children"),
+    Output("shortlist-edit-tier", "value"),
+    Output("shortlist-edit-notes", "value"),
+    Input({"type": "shortlist-edit-btn", "index": ALL}, "n_clicks"),
+    Input("shortlist-edit-cancel", "n_clicks"),
+    Input("shortlist-edit-save", "n_clicks"),
     State("scout-shortlists", "data"),
     prevent_initial_call=True,
 )
-def update_shortlist_item_tier(tier_values, current_data):
-    if not ctx.triggered or not current_data or len(ctx.triggered) != 1:
-        return dash.no_update
-    trig = ctx.triggered[0]
-    new_tier = trig.get("value")
+def handle_shortlist_edit_modal(edit_clicks, cancel_clicks, save_clicks, current_data):
     trig_id = ctx.triggered_id
-    if not new_tier or not isinstance(trig_id, dict):
-        return dash.no_update
-    target_player = trig_id.get("index")
-
-    changed = False
-    updated = []
-    for item in current_data:
-        if item.get("player") == target_player:
-            if item.get("tier") == new_tier:
-                return dash.no_update
-            changed = True
-            updated.append({**item, "tier": new_tier})
-        else:
-            updated.append(item)
-    return updated if changed else dash.no_update
+    if trig_id in ("shortlist-edit-cancel", "shortlist-edit-save"):
+        return False, dash.no_update, dash.no_update, dash.no_update, dash.no_update
+    if isinstance(trig_id, dict) and trig_id.get("type") == "shortlist-edit-btn":
+        trig_val = ctx.triggered[0].get("value") if ctx.triggered else None
+        if not trig_val:
+            return dash.no_update, dash.no_update, dash.no_update, dash.no_update, dash.no_update
+        target_player = trig_id.get("index")
+        tier = "A-List Target"
+        notes = ""
+        for item in (current_data or []):
+            if item.get("player") == target_player:
+                tier = item.get("tier", "A-List Target")
+                notes = item.get("notes", "")
+                break
+        return True, target_player, target_player, tier, notes
+    return dash.no_update, dash.no_update, dash.no_update, dash.no_update, dash.no_update
 
 
 @callback(
     Output("scout-shortlists", "data", allow_duplicate=True),
     Output("shortlist-feedback-banner", "children"),
-    Input({"type": "shortlist-notes-save", "index": ALL}, "n_clicks"),
-    State({"type": "shortlist-notes-edit", "index": ALL}, "value"),
-    State({"type": "shortlist-notes-edit", "index": ALL}, "id"),
+    Input("shortlist-edit-save", "n_clicks"),
+    State("shortlist-edit-player", "data"),
+    State("shortlist-edit-tier", "value"),
+    State("shortlist-edit-notes", "value"),
     State("scout-shortlists", "data"),
     prevent_initial_call=True,
 )
-def update_shortlist_item_notes(save_clicks, note_values, note_ids, current_data):
-    if not ctx.triggered or not current_data:
+def save_edited_shortlist_item(n_clicks, target_player, new_tier, new_note, current_data):
+    if not n_clicks or not target_player or not current_data:
         return dash.no_update, dash.no_update
-    trig_val = ctx.triggered[0].get("value")
-    if not trig_val:
-        return dash.no_update, dash.no_update
-    trig_id = ctx.triggered_id
-    if not isinstance(trig_id, dict):
-        return dash.no_update, dash.no_update
-    target_player = trig_id.get("index")
-
-    note_map = {
-        nid.get("index"): val
-        for nid, val in zip(note_ids or [], note_values or [])
-        if isinstance(nid, dict)
-    }
-    if target_player not in note_map:
-        return dash.no_update, dash.no_update
-
-    new_note = note_map[target_player] or ""
     updated = []
-    changed = False
     for item in current_data:
         if item.get("player") == target_player:
-            if (item.get("notes") or "") != new_note:
-                changed = True
-            updated.append({**item, "notes": new_note})
+            updated.append({**item, "tier": new_tier or item.get("tier", "A-List Target"), "notes": (new_note or "").strip()})
         else:
             updated.append(item)
     feedback = dmc.Alert(
-        f"Saved scouting note for {target_player}.",
+        f"Updated shortlist entry for {target_player}.",
         color="lime",
         variant="light",
         radius="sm",
         p="xs",
-        mb="sm",
+        withCloseButton=True,
+        className="scout-toast-alert",
     )
-    return (updated if changed else dash.no_update), feedback
+    return updated, feedback
 
 
-def _build_tier_summary_strip(shortlist_data: list, active_tier: str):
+def _build_tier_summary_strip(shortlist_data: list, active_tier: str, compare_players: list = None):
     """Build clickable tier filter pills without SaaS KPI progress bars."""
     total_count = len(shortlist_data)
     counts = {t["value"]: 0 for t in PRIORITY_TIERS}
@@ -479,7 +530,32 @@ def _build_tier_summary_strip(shortlist_data: list, active_tier: str):
             )
         )
 
-    return dmc.Group(pills, gap="xs", wrap="wrap")
+    right_actions = []
+    if compare_players and len(compare_players) >= 2:
+        compare_href = f"/player-comparison?players={quote('|'.join(compare_players[:4]), safe='|')}"
+        right_actions.append(
+            dcc.Link(
+                dmc.Button(
+                    f"Compare Top {min(4, len(compare_players))} →",
+                    size="xs",
+                    variant="outline",
+                    color="lime",
+                ),
+                href=compare_href,
+                style={"textDecoration": "none"},
+            )
+        )
+
+    return dmc.Group(
+        [
+            dmc.Group(pills, gap="xs", wrap="wrap"),
+            *right_actions,
+        ],
+        justify="space-between",
+        align="center",
+        wrap="wrap",
+        gap="xs",
+    )
 
 
 @callback(
@@ -501,9 +577,8 @@ def update_shortlist_view(
     view_mode="cards",
 ):
     shortlist_data = list(shortlist_data or [])
-    metrics_strip = _build_tier_summary_strip(shortlist_data, filter_tier or "ALL")
-
     if not shortlist_data:
+        metrics_strip = _build_tier_summary_strip(shortlist_data, filter_tier or "ALL")
         empty_ui = create_empty_state(
             title="Your Shortlist Is Empty",
             description="Bookmark players from any Player Profile or click '+ Add' above to build your recruitment board.",
@@ -535,6 +610,9 @@ def update_shortlist_view(
                 continue
 
         enriched.append((item, p_row))
+
+    compare_uids = [str(p_row.get("Player_Unique", item.get("player"))) for item, p_row in enriched[:4]]
+    metrics_strip = _build_tier_summary_strip(shortlist_data, filter_tier or "ALL", compare_players=compare_uids)
 
     if not enriched:
         empty_filtered = create_empty_state(
@@ -570,7 +648,7 @@ def update_shortlist_view(
                     # Header: 4:5 portrait + Identity + Remove
                     dmc.Group(
                         [
-                            render_player_portrait(p_unique, width=56, height=70, aspect="4:5", radius=6),
+                            render_player_visual(p_unique, pos=pos, ring_color=tier_hex, width=56, height=70, aspect="4:5", radius=6),
                             dmc.Stack(
                                 [
                                     dmc.Group(
@@ -638,60 +716,49 @@ def update_shortlist_view(
                         style={"backgroundColor": ELEVATED, "borderRadius": "6px", "border": f"1px solid {BORDER}"},
                     ),
 
-                    # Inline Tier & Note Editor
-                    dmc.Stack(
+                    # Concise Read-Only Note + Footer Actions (Edit opens clean modal)
+                    dmc.Text(
+                        notes or "No scouting note recorded yet.",
+                        size="12.5px",
+                        c=MUTED,
+                        lineClamp=2,
+                        mb="md",
+                        style={"lineHeight": 1.45, "minHeight": "36px"},
+                    ),
+
+                    dmc.Group(
                         [
-                            dmc.Select(
-                                id={"type": "shortlist-tier-edit", "index": p_name},
-                                label="Priority Tier",
-                                data=tier_select_data,
-                                value=tier if any(o["value"] == tier for o in tier_select_data) else "A-List Target",
-                                size="xs",
-                                allowDeselect=False,
-                            ),
-                            dmc.Textarea(
-                                id={"type": "shortlist-notes-edit", "index": p_name},
-                                label="Scouting Note",
-                                value=notes,
-                                placeholder="Add tactical note...",
-                                minRows=2,
-                                autosize=True,
-                                size="xs",
+                            dmc.Group(
+                                [
+                                    render_dossier_action_link(f"/player-profile?player={quote(p_name)}", label="Profile →"),
+                                    render_dossier_action_link(f"/player-comparison?player1={quote(p_name)}", label="Compare →"),
+                                ],
+                                gap="sm",
                             ),
                             dmc.Group(
                                 [
-                                    dmc.Group(
-                                        [
-                                            render_dossier_action_link(f"/player-profile?player={quote(p_name)}", label="Profile →"),
-                                            render_dossier_action_link(f"/player-comparison?player1={quote(p_name)}", label="Compare →"),
-                                        ],
-                                        gap="sm",
+                                    dmc.Button(
+                                        "Edit",
+                                        id={"type": "shortlist-edit-btn", "index": p_name},
+                                        size="compact-xs",
+                                        variant="default",
+                                        style={"borderColor": BORDER, "backgroundColor": ELEVATED, "color": TEXT},
                                     ),
-                                    dmc.Group(
-                                        [
-                                            dmc.Button(
-                                                "Report PDF",
-                                                id={"type": "shortlist-report-btn", "index": p_name},
-                                                size="compact-xs",
-                                                variant="outline",
-                                                color="lime",
-                                            ),
-                                            dmc.Button(
-                                                "Save Note",
-                                                id={"type": "shortlist-notes-save", "index": p_name},
-                                                size="compact-xs",
-                                                variant="default",
-                                                style={"borderColor": BORDER, "backgroundColor": ELEVATED, "color": ACCENT},
-                                            ),
-                                        ],
-                                        gap="xs",
+                                    dmc.Button(
+                                        "PDF",
+                                        id={"type": "shortlist-report-btn", "index": p_name},
+                                        size="compact-xs",
+                                        variant="outline",
+                                        color="lime",
                                     ),
                                 ],
-                                justify="space-between",
-                                align="center",
+                                gap="xs",
                             ),
                         ],
-                        gap="xs",
+                        justify="space-between",
+                        align="center",
+                        pt="xs",
+                        style={"borderTop": f"1px solid var(--tl-border-subtle)"},
                     ),
                 ],
                 className="tl-card",
@@ -794,13 +861,16 @@ def update_shortlist_view(
             )
         )
 
-    table = dmc.Table(
-        [thead, dmc.TableTbody(rows)],
-        striped=False,
-        highlightOnHover=True,
-        withTableBorder=False,
-        className="scout-compact-table scout-sticky-table",
-        style={"fontSize": "12px"},
+    table = html.Div(
+        dmc.Table(
+            [thead, dmc.TableTbody(rows)],
+            striped=False,
+            highlightOnHover=True,
+            withTableBorder=False,
+            className="scout-compact-table scout-sticky-table",
+            style={"fontSize": "12px"},
+        ),
+        className="scout-table-scroll",
     )
     return metrics_strip, table
 

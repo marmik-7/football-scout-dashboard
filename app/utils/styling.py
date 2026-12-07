@@ -3,7 +3,7 @@ from dash import html, dcc
 from urllib.parse import quote
 
 from app.utils.metric_definitions import SAMPLE_SIZE_THRESHOLD
-from app.utils.player_portraits import render_player_portrait
+from app.utils.player_portraits import render_player_portrait, render_player_visual
 
 # --------------------------------------------------
 # TOUCHLINE DESIGN SYSTEM TOKENS (DARK-FIRST EDITORIAL)
@@ -20,8 +20,8 @@ THEME_TOKENS = {
         "border_subtle": "#232A23",
         "border_focus": "#B8F34A",
         "text_primary": "#F0F2EB",
-        "text_secondary": "#B9C0B6",
-        "text_muted": "#969D94",
+        "text_secondary": "#CDD4C9",
+        "text_muted": "#A7AFA4",
         "accent_lime": "#B8F34A",
         "accent_emerald": "#B8F34A",  # backwards-compatible token alias
         "accent_emerald_dim": "rgba(184, 243, 74, 0.12)",
@@ -38,8 +38,8 @@ THEME_TOKENS = {
         "border_subtle": "#232A23",
         "border_focus": "#B8F34A",
         "text_primary": "#F0F2EB",
-        "text_secondary": "#B9C0B6",
-        "text_muted": "#969D94",
+        "text_secondary": "#CDD4C9",
+        "text_muted": "#A7AFA4",
         "accent_lime": "#B8F34A",
         "accent_emerald": "#B8F34A",
         "accent_emerald_dim": "rgba(184, 243, 74, 0.12)",
@@ -56,8 +56,8 @@ ELEVATED = "var(--scout-surface-elevated, #202720)"
 BORDER = "var(--scout-border, #303830)"
 BORDER_SUBTLE = "var(--scout-border-subtle, #232A23)"
 TEXT = "var(--scout-text-primary, #F0F2EB)"
-MUTED = "var(--scout-text-secondary, #B9C0B6)"
-SUBTLE = "var(--scout-text-muted, #969D94)"
+MUTED = "var(--scout-text-secondary, #CDD4C9)"
+SUBTLE = "var(--scout-text-muted, #A7AFA4)"
 ACCENT = "var(--scout-accent, #B8F34A)"
 ACCENT_BG = "var(--scout-accent-dim, rgba(184, 243, 74, 0.12))"
 ACCENT_BORDER = "var(--scout-accent-border, rgba(184, 243, 74, 0.34))"
@@ -333,7 +333,7 @@ def create_workspace_band(children, title=None, kicker=None, subtitle=None, extr
                     style={
                         "fontWeight": 600,
                         "letterSpacing": "-0.015em",
-                        "fontSize": "15px",
+                        "fontSize": "17px",
                         "lineHeight": 1.28,
                         "color": "var(--scout-text-primary)",
                     },
@@ -343,7 +343,7 @@ def create_workspace_band(children, title=None, kicker=None, subtitle=None, extr
             title_col.append(
                 dmc.Text(
                     subtitle,
-                    size="12px",
+                    size="12.5px",
                     mt=3,
                     style={"lineHeight": 1.45, "color": "var(--scout-text-muted)"},
                 )
@@ -473,7 +473,7 @@ def render_candidate_cell(player_row, portrait_size=34, show_club=False, show_fl
     return dcc.Link(
         dmc.Group(
             [
-                render_player_portrait(unique_id, size=portrait_size, radius=6, aspect=aspect),
+                render_player_visual(unique_id, pos=player_row.get("Pos"), size=portrait_size, radius=6, aspect=aspect),
                 dmc.Box(
                     [
                         dmc.Group(
@@ -634,7 +634,7 @@ def render_percentile_bar_track(label, score_val, raw_text=None):
                 [
                     dmc.Group(
                         [
-                            dmc.Text(label, fw=600, size="12px", c="var(--scout-text-primary)"),
+                            dmc.Text(label, fw=600, size="13.5px", c="var(--scout-text-primary)"),
                             dmc.Badge(tier_info["tier"], color=tier_info["badge_color"], variant="light", size="xs"),
                         ],
                         gap="xs",
@@ -642,11 +642,11 @@ def render_percentile_bar_track(label, score_val, raw_text=None):
                     ),
                     dmc.Group(
                         [
-                            dmc.Text(raw_text, size="11px", c="var(--scout-text-muted)") if raw_text else html.Span(),
+                            dmc.Text(raw_text, size="12px", c="var(--scout-text-muted)") if raw_text else html.Span(),
                             dmc.Text(
                                 f"{val:.1f}",
                                 fw=700,
-                                size="13px",
+                                size="15px",
                                 style={"color": tier_info["color"], "fontVariantNumeric": "tabular-nums"},
                             ),
                         ],

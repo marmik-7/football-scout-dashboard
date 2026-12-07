@@ -1,7 +1,7 @@
 from urllib.parse import quote
 
 import dash
-from dash import html, dcc, callback, Input, Output
+from dash import html, dcc, callback, clientside_callback, Input, Output
 import dash_mantine_components as dmc
 import plotly.graph_objects as go
 
@@ -14,7 +14,12 @@ from app.utils.styling import (
     create_page_header,
     create_workspace_band,
 )
-from app.utils.player_portraits import render_player_portrait
+from app.utils.player_portraits import (
+    render_player_visual,
+    render_hero_stage,
+    get_player_portrait_url,
+    PLACEHOLDER_URL,
+)
 
 dash.register_page(__name__, path="/", name="Home", title="TOUCHLINE — Football Intelligence & Player Discovery")
 
@@ -41,7 +46,11 @@ def _pick_spotlight_players(data_df):
         sub = qualified[(qualified["Pos"] == pos) & (~qualified["Player_Unique"].isin(exclude_names))]
         if sub.empty:
             sub = qualified[~qualified["Player_Unique"].isin(exclude_names)]
-        return sub.sort_values([col, "Min"], ascending=[False, False]).iloc[0]
+        ranked = sub.sort_values([col, "Min"], ascending=[False, False])
+        for _, cand in ranked.head(5).iterrows():
+            if get_player_portrait_url(cand["Player_Unique"]) != PLACEHOLDER_URL:
+                return cand
+        return ranked.iloc[0]
 
     # Featured centerpiece: verified creative leader (prefer Florian Wirtz if present, else top MF/FW creator)
     featured_matches = qualified[qualified["Player"] == "Florian Wirtz"]
@@ -95,17 +104,21 @@ def _build_featured_spotlight(player):
     )
     top_3 = scores[:3]
 
+    pos_accent = {"DF": "#6EC4DB", "MF": "#B8F34A", "FW": "#E5A94C"}.get(str(pos).upper(), "#B8F34A")
     return dmc.Box(
         [
-            dmc.Group(
+            dmc.Box(
                 [
-                    render_player_portrait(uid, width=144, height=180, radius=10),
+                    html.Div(
+                        render_hero_stage(uid, pos=pos, club=club, width=235, height=300),
+                        className="tl-hero-stage-col",
+                    ),
                     dmc.Box(
                         [
                             dmc.Group(
                                 [
                                     dmc.Text("FEATURED PLAYER SPOTLIGHT", className="scout-section-kicker", style={"color": "var(--tl-accent)"}),
-                                    dmc.Text(f"· {comp} · 2024–25", size="11px", c="var(--tl-text-muted)"),
+                                    dmc.Text(f"· {comp} · 2024–25", size="12px", c="var(--tl-text-muted)"),
                                 ],
                                 gap=6,
                                 mb=4,
@@ -114,8 +127,8 @@ def _build_featured_spotlight(player):
                                 name,
                                 order=2,
                                 className="tl-display-title",
-                                style={"fontSize": "clamp(28px, 2.8vw, 38px)"},
-                                mb=6,
+                                style={"fontSize": "clamp(30px, 3vw, 42px)"},
+                                mb=8,
                             ),
                             dmc.Group(
                                 [
@@ -124,16 +137,16 @@ def _build_featured_spotlight(player):
                                     dmc.Badge(style_name, color="lime", variant="light", size="sm"),
                                 ],
                                 gap="xs",
-                                mb="sm",
+                                mb="md",
                             ),
                             dmc.Text(
                                 f"{club} · {nation} · {mins:,} minutes ({mins / 90.0:.1f} × 90s). "
                                 f"Ranks in the {top_3[0][1]:.0f}th percentile for {top_3[0][0]} and "
                                 f"{top_3[1][1]:.0f}th percentile for {top_3[1][0]} among Big 5 {pos_name}.",
-                                size="sm",
+                                size="14px",
                                 c="var(--tl-text-secondary)",
-                                mb="md",
-                                style={"lineHeight": 1.5, "maxWidth": "62ch"},
+                                mb="lg",
+                                style={"lineHeight": 1.55, "maxWidth": "60ch"},
                             ),
                             dmc.Group(
                                 [
@@ -142,14 +155,14 @@ def _build_featured_spotlight(player):
                                             dmc.Text(dim.upper(), className="scout-section-kicker"),
                                             dmc.Text(
                                                 f"{val:.0f}th pct",
-                                                size="sm",
+                                                size="15px",
                                                 fw=700,
                                                 c="var(--tl-accent)" if val >= 90 else "var(--tl-text-primary)",
                                                 style={"fontVariantNumeric": "tabular-nums"},
                                             ),
                                         ],
-                                        px="sm",
-                                        py=6,
+                                        px="md",
+                                        py=8,
                                         style={
                                             "backgroundColor": "var(--tl-surface-secondary)",
                                             "border": "1px solid var(--tl-border-subtle)",
@@ -175,15 +188,15 @@ def _build_featured_spotlight(player):
                                 wrap="wrap",
                             ),
                         ],
-                        style={"flex": "1 1 300px", "minWidth": 0},
+                        className="tl-hero-identity-col",
+                        style={"paddingBottom": "22px", "paddingTop": "10px"},
                     ),
                 ],
-                gap="lg",
-                align="center",
-                wrap="wrap",
+                className="tl-hero-top-row",
             )
         ],
-        className="tl-spotlight",
+        className="tl-spotlight tl-spotlight--broadcast",
+        style={"--tl-stage-accent": pos_accent, "paddingBottom": "0px"},
     )
 
 
@@ -213,7 +226,7 @@ def _spotlight_card(role_kicker, player, score_col, proof_line):
             [
                 dmc.Group(
                     [
-                        render_player_portrait(uid, width=60, height=75, radius=6, aspect="4:5"),
+                        render_player_visual(uid, pos=player["Pos"], width=60, height=75, radius=6, aspect="4:5", show_vignette=True),
                         dmc.Box(
                             [
                                 dmc.Text(role_kicker, className="scout-section-kicker", style={"color": "var(--tl-accent)"}),
@@ -266,59 +279,16 @@ def layout(**kwargs):
             create_page_header(
                 eyebrow="TOUCHLINE · 2024–25 BIG 5 EDITION",
                 title="Football Intelligence & Player Discovery",
-                subtitle="Explore 1,692 qualified outfielders across Europe's top five leagues through position-relative percentiles, playing styles, and transparent match data.",
+                subtitle="Explore 1,692 qualified outfielders across Europe's top five leagues through position-relative percentiles and transparent match data.",
                 badge_text=f"{len(df):,} Outfielders · ≥600 Mins",
             ),
 
             # A. Featured Player Spotlight
             _build_featured_spotlight(featured_player),
 
-            dmc.Space(h=24),
+            dmc.Space(h=22),
 
-            # B. Curated Discovery Pathways
-            create_workspace_band(
-                dmc.SimpleGrid(
-                    [
-                        _pathway_card(
-                            "DISCOVER",
-                            "Explore Players",
-                            "Filter the 1,692-player Big 5 pool by role, league, age profile, and percentile thresholds.",
-                            "/player-explorer",
-                            "Browse Full Pool →",
-                        ),
-                        _pathway_card(
-                            "BENCHMARK",
-                            "Compare Players",
-                            "Place up to 4 players side by side with 7-axis radar footprints and per-90 rate deltas.",
-                            "/player-comparison",
-                            "Open Comparison →",
-                        ),
-                        _pathway_card(
-                            "MATCH",
-                            "Similar Players",
-                            "Locate tactical counterparts across Europe using 7D attribute cosine similarity.",
-                            "/similar-players",
-                            "Find Counterparts →",
-                        ),
-                        _pathway_card(
-                            "ARCHETYPES",
-                            "Playing Styles",
-                            "Inspect empirical K-Means tactical clusters mapped in 2D principal-component space.",
-                            "/playing-styles",
-                            "Explore Clusters →",
-                        ),
-                    ],
-                    cols={"base": 1, "xs": 2, "lg": 4},
-                    spacing="sm",
-                ),
-                kicker="DISCOVERY PATHWAYS",
-                title="Start Exploring",
-                className="scout-band scout-band--flush",
-            ),
-
-            dmc.Space(h=24),
-
-            # C. Seasonal Spotlights
+            # B. Seasonal Spotlights
             create_workspace_band(
                 dmc.SimpleGrid(
                     [_spotlight_card(k, p, sc, pr) for k, p, sc, pr in seasonal_spotlights],
@@ -332,7 +302,7 @@ def layout(**kwargs):
 
             dmc.Space(h=20),
 
-            # D. Interactive Metric Leaders Explorer
+            # C. Interactive Metric Leaders Explorer
             create_workspace_band(
                 [
                     html.Div(id="overview-limitation-notice", style={"marginBottom": "10px"}),
@@ -341,7 +311,7 @@ def layout(**kwargs):
                             dcc.Graph(
                                 id="overview-top-players-chart",
                                 config={"displayModeBar": False},
-                                style={"minHeight": "380px"},
+                                style={"minHeight": "335px"},
                             ),
                             className="scout-chart-container",
                         ),
@@ -350,7 +320,7 @@ def layout(**kwargs):
                 ],
                 kicker="INTERACTIVE LEADERBOARD EXPLORER",
                 title="2024–25 Metric Leaders",
-                subtitle="Compare positional leaders on a normalized 0–100 percentile scale.",
+                subtitle="Compare positional leaders on a normalized 0–100 percentile scale. Click any bar to open that player's profile.",
                 extra_header=dmc.Group(
                     [
                         dmc.Select(
@@ -381,28 +351,15 @@ def layout(**kwargs):
                 ),
             ),
 
-            dmc.Space(h=16),
+            dmc.Space(h=14),
 
-            # E. Verified Cohort Breakdown Strip
-            dmc.Box(
-                [
-                    dmc.Text("2024–25 BIG 5 COVERAGE · VERIFIED SAMPLE (≥600 MINS)", className="scout-section-kicker", mb="xs"),
-                    dmc.SimpleGrid(
-                        [
-                            dmc.Box(
-                                [
-                                    dmc.Text(lg, size="xs", fw=600, c="var(--tl-text-secondary)"),
-                                    dmc.Text(f"{cnt} players", size="xs", fw=700, c="var(--tl-text-primary)", style={"fontVariantNumeric": "tabular-nums"}),
-                                ]
-                            )
-                            for lg, cnt in league_counts
-                        ],
-                        cols={"base": 2, "xs": 3, "md": 5},
-                        spacing="sm",
-                    ),
-                ],
-                p="md",
-                className="tl-card",
+            # Slim Single-Line Verified Cohort Coverage Footer
+            dmc.Text(
+                "2024–25 Big 5 Coverage (≥600 mins): "
+                + " · ".join(f"{lg} ({cnt})" for lg, cnt in league_counts),
+                size="12px",
+                c="var(--tl-text-muted)",
+                ta="center",
             ),
         ],
         fluid=True,
@@ -415,7 +372,6 @@ def layout(**kwargs):
     Output("overview-limitation-notice", "children"),
     Input("overview-position-select", "value"),
     Input("overview-attribute-select", "value"),
-    Input("theme-store", "data"),
 )
 def update_overview_top_players(position, attribute, theme="dark", *args, **kwargs):
     theme = theme or "dark"
@@ -457,17 +413,35 @@ def update_overview_top_players(position, attribute, theme="dark", *args, **kwar
             text=[f"{s:.1f}" for s in scores],
             textposition="outside",
             textfont=dict(color="#F0F2EB", size=11),
-            customdata=list(zip(top_df["SubRole"], top_df["Min"], top_df["Comp_Clean"])),
+            customdata=list(zip(top_df["SubRole"], top_df["Min"], top_df["Comp_Clean"], top_df["Player_Unique"])),
             hovertemplate="<b>%{y}</b><br>" + attr + ": <b>%{x:.1f}th pct</b><br>%{customdata[0]} · %{customdata[1]:,}m · %{customdata[2]}<extra></extra>",
         )
     )
 
     fig.add_vline(x=50, line_dash="dot", line_color="#969D94", line_width=1, opacity=0.45)
-    fig = style_figure(fig, height=380, theme=theme)
+    fig = style_figure(fig, height=335, theme=theme)
     fig.update_layout(
-        margin=dict(l=10, r=42, t=24, b=28),
+        margin=dict(l=10, r=42, t=18, b=28),
         xaxis=dict(range=[0, 108], title=f"{attr} Percentile (0–100 vs Position Cohort)", gridcolor="#232A23"),
-        yaxis=dict(automargin=True, gridcolor="rgba(0,0,0,0)"),
+        yaxis=dict(automargin=True, gridcolor="rgba(0,0,0,0)", tickfont=dict(color="#F0F2EB", size=12)),
         showlegend=False,
     )
     return fig, notice
+
+
+clientside_callback(
+    """
+    function(clickData) {
+        if (clickData && clickData.points && clickData.points.length > 0) {
+            var cdata = clickData.points[0].customdata;
+            if (Array.isArray(cdata) && cdata.length >= 4 && cdata[3]) {
+                return "/player-profile?player=" + encodeURIComponent(String(cdata[3]));
+            }
+        }
+        return window.dash_clientside.no_update;
+    }
+    """,
+    Output("url", "href", allow_duplicate=True),
+    Input("overview-top-players-chart", "clickData"),
+    prevent_initial_call=True,
+)

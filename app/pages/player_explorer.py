@@ -1,7 +1,7 @@
 from urllib.parse import quote
 
 import dash
-from dash import html, dcc, Input, Output, State, callback
+from dash import html, dcc, Input, Output, State, ALL, callback, clientside_callback, ctx
 import dash_mantine_components as dmc
 import pandas as pd
 import numpy as np
@@ -24,7 +24,7 @@ from app.utils.styling import (
     render_percentile_cell,
 )
 from app.utils.metric_definitions import SAMPLE_SIZE_THRESHOLD
-from app.utils.player_portraits import render_player_portrait
+from app.utils.player_portraits import render_player_visual
 
 dash.register_page(__name__, path="/player-explorer", name="Explore Players", title="Explore Players — TOUCHLINE")
 
@@ -156,6 +156,7 @@ layout = dmc.Container(
                                                 {"label": "Finishing Diff (G - xG)", "value": "G-xG"},
                                                 {"label": "Shot Quality (npxG/Sh)", "value": "npxG/Sh"},
                                                 {"label": "Minutes Played", "value": "Min"},
+                                                {"label": "Goals + Assists (G+A)", "value": "G+A"},
                                                 {"label": "Goals", "value": "Gls"},
                                                 {"label": "Assists", "value": "Ast"},
                                                 {"label": "Expected Goals (xG)", "value": "xG"},
@@ -352,14 +353,65 @@ layout = dmc.Container(
 )
 
 
-@callback(
+clientside_callback(
+    """
+    function(nClicks, opened) {
+        return !Boolean(opened);
+    }
+    """,
     Output("explorer-advanced-collapse", "opened"),
     Input("explorer-filter-drawer-btn", "n_clicks"),
     State("explorer-advanced-collapse", "opened"),
     prevent_initial_call=True,
 )
-def toggle_explorer_filter_drawer(n_clicks, opened):
-    return not bool(opened)
+
+clientside_callback(
+    """
+    function() {
+        return 1;
+    }
+    """,
+    Output("explorer-pagination", "value", allow_duplicate=True),
+    Input("explorer-search", "value"),
+    Input("explorer-pos", "value"),
+    Input("explorer-subrole", "value"),
+    Input("explorer-comp", "value"),
+    Input("explorer-squad", "value"),
+    Input("explorer-nation", "value"),
+    Input("explorer-age-preset", "value"),
+    Input("explorer-sort-attr", "value"),
+    Input("explorer-sort-order", "value"),
+    Input("explorer-min-minutes", "value"),
+    Input("explorer-min-score", "value"),
+    Input("explorer-sec-attr", "value"),
+    Input("explorer-sec-score", "value"),
+    prevent_initial_call=True,
+)
+
+
+@callback(
+    Output("explorer-sort-attr", "value"),
+    Output("explorer-sort-order", "value"),
+    Input({"type": "explorer-sort-col", "col": ALL}, "n_clicks"),
+    State("explorer-sort-attr", "value"),
+    State("explorer-sort-order", "value"),
+    prevent_initial_call=True,
+)
+def sort_by_column_header(n_clicks_list, current_attr, current_order):
+    if not ctx.triggered or not any(n_clicks_list or []):
+        return dash.no_update, dash.no_update
+    trig_val = ctx.triggered[0].get("value")
+    if not trig_val:
+        return dash.no_update, dash.no_update
+    trig_id = ctx.triggered_id
+    if not isinstance(trig_id, dict) or "col" not in trig_id:
+        return dash.no_update, dash.no_update
+
+    clicked_col = trig_id["col"]
+    if clicked_col == current_attr:
+        next_order = "asc" if current_order == "desc" else "desc"
+        return dash.no_update, next_order
+    return clicked_col, "desc"
 
 
 @callback(
@@ -389,25 +441,31 @@ def update_advanced_filter_badge(squad, nation, min_min, min_score, sec_attr, se
     return "0", "outline"
 
 
-@callback(
+clientside_callback(
+    """
+    function(val, total) {
+        return [val || 1, total || 1];
+    }
+    """,
     Output("explorer-pagination-bottom", "value"),
     Output("explorer-pagination-bottom", "total"),
     Input("explorer-pagination", "value"),
     Input("explorer-pagination", "total"),
 )
-def sync_bottom_pagination(val, total):
-    return val or 1, total or 1
 
-
-@callback(
+clientside_callback(
+    """
+    function(bottomVal) {
+        if (bottomVal !== null && bottomVal !== undefined) {
+            return bottomVal;
+        }
+        return window.dash_clientside.no_update;
+    }
+    """,
     Output("explorer-pagination", "value", allow_duplicate=True),
     Input("explorer-pagination-bottom", "value"),
     prevent_initial_call=True,
 )
-def sync_from_bottom(bottom_val):
-    if bottom_val is not None:
-        return bottom_val
-    return dash.no_update
 
 
 @callback(
@@ -479,7 +537,11 @@ def update_explorer_table(search, pos, subrole, comp, squad, nation, age_preset,
         filtered = filtered[filtered[sec_attr] >= sec_score]
 
     ascending = (sort_order == "asc")
-    if sort_attr and sort_attr in filtered.columns:
+    if sort_attr == "G+A":
+        filtered = filtered.assign(_ga_sort=filtered["Gls"].fillna(0) + filtered["Ast"].fillna(0)).sort_values(
+            "_ga_sort", ascending=ascending
+        )
+    elif sort_attr and sort_attr in filtered.columns:
         filtered = filtered.sort_values(sort_attr, ascending=ascending)
 
     total_matching = len(filtered)
@@ -529,7 +591,7 @@ def update_explorer_table(search, pos, subrole, comp, squad, nation, age_preset,
                         [
                             dmc.Group(
                                 [
-                                    render_player_portrait(uid, width=56, height=70, radius=6, aspect="4:5"),
+                                    render_player_visual(uid, pos=r["Pos"], width=56, height=70, radius=6, aspect="4:5"),
                                     dmc.Box(
                                         [
                                             dmc.Text(r["Player"], size="sm", fw=700, c="var(--tl-text-primary)", truncate="end"),
@@ -587,29 +649,36 @@ def update_explorer_table(search, pos, subrole, comp, squad, nation, age_preset,
     def col_header(label, col_key, align="left"):
         is_active = (sort_attr == col_key)
         th_label = f"{label}{sort_arrow}" if is_active else label
-        th_style = {
-            "color": "var(--tl-accent)" if is_active else TEXT,
-            "fontSize": "10.5px",
-            "letterSpacing": "0.06em",
+        th_style = {"textAlign": align} if align != "left" else {}
+        justify_map = {"right": "flex-end", "center": "center", "left": "flex-start"}
+        btn_style = {
+            "color": "var(--tl-accent)" if is_active else "inherit",
             "fontWeight": "700" if is_active else "600",
-            "whiteSpace": "nowrap",
+            "justifyContent": justify_map.get(align, "flex-start"),
         }
-        if align != "left":
-            th_style["textAlign"] = align
-        return dmc.TableTh(th_label, style=th_style)
+        return dmc.TableTh(
+            html.Button(
+                th_label,
+                id={"type": "explorer-sort-col", "col": col_key},
+                type="button",
+                n_clicks=0,
+                className="scout-sort-header",
+                style=btn_style,
+                title=f"Sort by {label}",
+            ),
+            style=th_style,
+        )
 
     # 2. CLEAN TABLE VIEW (6 columns, single clean strength track)
     if effective_mode == "scout":
-        mins_label = f"MINUTES{sort_arrow}" if sort_attr == "Min" else "MINUTES"
-        ga_label = f"G+A{sort_arrow}" if sort_attr in ["Gls", "Ast", "G-xG"] else "G+A"
         asset_label = f"PRIMARY SCOUTING ASSET{sort_arrow}" if "Score" in str(sort_attr) else "PRIMARY SCOUTING ASSET"
         thead = dmc.TableThead(
             dmc.TableTr([
                 dmc.TableTh("PLAYER"),
                 dmc.TableTh("CLUB / LEAGUE"),
                 dmc.TableTh("ROLE & STYLE"),
-                dmc.TableTh(mins_label),
-                dmc.TableTh(ga_label, style={"textAlign": "center"}),
+                col_header("MINUTES", "Min"),
+                col_header("G+A", sort_attr if sort_attr in ["Gls", "Ast", "G-xG"] else "G+A", align="center"),
                 dmc.TableTh(asset_label),
             ])
         )
@@ -717,7 +786,7 @@ def update_explorer_table(search, pos, subrole, comp, squad, nation, age_preset,
             dmc.TableTh("NAT"),
             col_header("AGE", "Age"),
             col_header("MINUTES", "Min"),
-            col_header("G+A", sort_attr if sort_attr in ["Gls", "Ast", "G-xG"] else "G+A"),
+            col_header("G+A", sort_attr if sort_attr in ["Gls", "Ast", "G-xG"] else "G+A", align="right"),
             col_header("FIN", "Finishing_Score", align="right"),
             col_header("CRE", "Creativity_Score", align="right"),
             col_header("PAS", "Passing_Score", align="right"),

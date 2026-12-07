@@ -1,72 +1,96 @@
 /* Ensure Dash dcc.Graph charts resize cleanly to their container width (including post-mount layout transitions) */
 (function () {
+    "use strict";
+
     var observedContainers = new WeakSet();
-    var pendingNudge = new WeakSet();
+    var rafPending = false;
+
+    var sharedResizeObserver =
+        typeof ResizeObserver !== "undefined"
+            ? new ResizeObserver(function (entries) {
+                  entries.forEach(function (entry) {
+                      checkAndResize(entry.target);
+                  });
+              })
+            : null;
 
     function checkAndResize(container) {
-        if (!container || container.clientWidth <= 0) {
+        if (!container || container.clientWidth <= 0 || container.clientHeight <= 0) {
             return;
         }
-        var graph = container.querySelector(".dash-graph");
         var svg = container.querySelector("svg.main-svg");
-        if (!graph || !svg) {
+        var plotNode = container.querySelector(".js-plotly-plot");
+        if (!svg || !plotNode) {
             return;
         }
 
         var svgWidth = parseFloat(svg.getAttribute("width") || "0");
         var containerWidth = container.clientWidth;
 
-        // If Plotly rendered at wrong/zero width (e.g. hidden TabsPanel or breakpoint transition),
-        // nudge .dash-graph and invoke Plotly.Plots.resize() directly when container becomes visible.
-        if (Math.abs(svgWidth - containerWidth) > 4 && !pendingNudge.has(graph)) {
-            pendingNudge.add(graph);
-            var plotNode = container.querySelector(".js-plotly-plot");
-            if (window.Plotly && window.Plotly.Plots && plotNode) {
-                try {
-                    window.Plotly.Plots.resize(plotNode);
-                } catch (_err) {}
-            }
-            graph.style.width = Math.max(100, containerWidth - 1) + "px";
-            requestAnimationFrame(function () {
-                setTimeout(function () {
-                    graph.style.width = "100%";
-                    window.dispatchEvent(new Event("resize"));
-                    setTimeout(function () {
-                        pendingNudge.delete(graph);
-                    }, 120);
-                }, 40);
-            });
+        if (Math.abs(svgWidth - containerWidth) > 4 && window.Plotly && window.Plotly.Plots) {
+            try {
+                window.Plotly.Plots.resize(plotNode);
+            } catch (_err) {}
         }
     }
 
     function scanAll() {
+        rafPending = false;
         var containers = document.querySelectorAll(".scout-chart-container");
         containers.forEach(function (container) {
-            if (typeof ResizeObserver !== "undefined" && !observedContainers.has(container)) {
+            if (sharedResizeObserver && !observedContainers.has(container)) {
                 observedContainers.add(container);
-                var ro = new ResizeObserver(function () {
-                    checkAndResize(container);
-                });
-                ro.observe(container);
+                sharedResizeObserver.observe(container);
             }
             checkAndResize(container);
         });
     }
 
-    if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", scanAll);
-    } else {
-        scanAll();
+    function scheduleScan() {
+        if (rafPending) {
+            return;
+        }
+        rafPending = true;
+        requestAnimationFrame(scanAll);
     }
 
-    var mo = new MutationObserver(function () {
-        scanAll();
-        setTimeout(scanAll, 250);
-        setTimeout(scanAll, 1000);
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", scheduleScan);
+    } else {
+        scheduleScan();
+    }
+
+    var mo = new MutationObserver(function (mutations) {
+        for (var i = 0; i < mutations.length; i++) {
+            var added = mutations[i].addedNodes;
+            for (var j = 0; j < added.length; j++) {
+                var node = added[j];
+                if (node.nodeType === 1) {
+                    if (
+                        (node.classList && node.classList.contains("scout-chart-container")) ||
+                        (node.querySelector && node.querySelector(".scout-chart-container"))
+                    ) {
+                        scheduleScan();
+                        return;
+                    }
+                }
+            }
+        }
     });
-    mo.observe(document.documentElement, { childList: true, subtree: true });
-    window.addEventListener("load", function () {
-        setTimeout(scanAll, 500);
-        setTimeout(scanAll, 1500);
-    });
+
+    function startObserver() {
+        var target = document.querySelector(".scout-main-canvas") || document.body || document.documentElement;
+        if (target) {
+            mo.observe(target, { childList: true, subtree: true });
+        }
+        scheduleScan();
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", startObserver);
+    } else {
+        startObserver();
+    }
+
+    window.addEventListener("load", scheduleScan);
 })();

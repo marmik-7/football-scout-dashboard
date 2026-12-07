@@ -1,5 +1,6 @@
 import dash
-from dash import html, dcc, Input, Output, State, callback
+from dash import html, dcc, Input, Output, State, callback, clientside_callback
+from dash.exceptions import MissingCallbackContextException
 import dash_mantine_components as dmc
 import plotly.graph_objects as go
 from urllib.parse import quote
@@ -26,7 +27,7 @@ from app.utils.styling import (
     render_percentile_cell,
     render_dossier_action_link,
 )
-from app.utils.player_portraits import render_player_portrait
+from app.utils.player_portraits import render_player_visual
 
 dash.register_page(__name__, path="/player-rankings", name="Leaderboards", title="Leaderboards — TOUCHLINE")
 
@@ -221,7 +222,8 @@ layout = dmc.Container(
         # PRIMARY LEADERBOARD + INTUITIVE DISTRIBUTION SWITCH
         create_workspace_band(
             dmc.Tabs(
-                [
+                id="rankings-tabs",
+                children=[
                     dmc.Group(
                         [
                             dmc.TabsList(
@@ -289,14 +291,32 @@ layout = dmc.Container(
 )
 
 
-@callback(
+clientside_callback(
+    """
+    function(nClicks, opened) {
+        return !Boolean(opened);
+    }
+    """,
     Output("rankings-advanced-collapse", "opened"),
     Input("rankings-filter-drawer-btn", "n_clicks"),
     State("rankings-advanced-collapse", "opened"),
     prevent_initial_call=True,
 )
-def toggle_rankings_filter_drawer(n_clicks, opened):
-    return not bool(opened)
+
+
+clientside_callback(
+    """
+    function(clickData) {
+        if (clickData && clickData.points && clickData.points.length > 0 && clickData.points[0].y) {
+            return "/player-profile?player=" + encodeURIComponent(String(clickData.points[0].y));
+        }
+        return window.dash_clientside.no_update;
+    }
+    """,
+    Output("url", "href", allow_duplicate=True),
+    Input("rankings-bar-chart", "clickData"),
+    prevent_initial_call=True,
+)
 
 
 @callback(
@@ -311,10 +331,17 @@ def toggle_rankings_filter_drawer(n_clicks, opened):
     Input("rankings-depth", "value"),
     Input("rankings-order", "value"),
     Input("rankings-squad", "value"),
-    Input("theme-store", "data"),
     Input("rankings-view-mode", "value"),
+    Input("rankings-tabs", "value"),
 )
-def update_rankings(pos, subrole, attr, comp, age_group, depth, order, squad, theme="dark", local_view_mode="scout", **kwargs):
+def update_rankings(pos, subrole, attr, comp, age_group, depth, order, squad, local_view_mode="scout", active_tab="chart", theme="dark", **kwargs):
+    try:
+        trig_id = dash.ctx.triggered_id
+    except MissingCallbackContextException:
+        trig_id = None
+    skip_chart = (trig_id is not None and active_tab != "chart")
+    only_chart = (trig_id == "rankings-tabs" and active_tab == "chart")
+
     effective_mode = "analyst" if (local_view_mode == "analyst" or kwargs.get("scout_analyst_mode") == "analyst") else "scout"
     theme = theme or "dark"
     if not attr or attr not in ATTRIBUTE_COLUMNS:
@@ -427,7 +454,7 @@ def update_rankings(pos, subrole, attr, comp, age_group, depth, order, squad, th
                     dmc.Box(
                         dmc.Group(
                             [
-                                render_player_portrait(pr["Player_Unique"], width=48, height=60, aspect="4:5", radius=6),
+                                render_player_visual(pr["Player_Unique"], pos=pr["Pos"], ring_color=accent_hex if rank_idx == 0 else None, width=48, height=60, aspect="4:5", radius=6),
                                 dmc.Box(
                                     [
                                         dmc.Group(
@@ -478,64 +505,70 @@ def update_rankings(pos, subrole, attr, comp, age_group, depth, order, squad, th
         dmc.Grid(podium_cells, gap="sm", align="stretch"),
     ])
 
-    # 4. Distribution Spectrum Bar Chart
-    chart_height = max(390, min(800, len(chart_candidates) * 28 + 100))
-    comp_title = f" ({comp})" if comp and comp != "ALL" else ""
-    age_title = f" [{age_group}]" if age_group and age_group != "ALL" else ""
-    chart_title = f"Top {len(chart_candidates)} {pos_display}{comp_title}{age_title} — {attr}"
+    # 4. Distribution Spectrum Bar Chart (skipped when Distribution Chart tab is inactive)
+    if skip_chart:
+        fig = dash.no_update
+    else:
+        chart_height = max(390, min(800, len(chart_candidates) * 28 + 100))
+        comp_title = f" ({comp})" if comp and comp != "ALL" else ""
+        age_title = f" [{age_group}]" if age_group and age_group != "ALL" else ""
+        chart_title = f"Top {len(chart_candidates)} {pos_display}{comp_title}{age_title} — {attr}"
 
-    nat_col = "Nation_Display" if "Nation_Display" in chart_candidates.columns else "Nation_Clean"
-    scores_list = [float(v) for v in chart_candidates[col].tolist()]
-    bar_colors = [get_percentile_tier(val)["bar_color"] for val in scores_list]
+        nat_col = "Nation_Display" if "Nation_Display" in chart_candidates.columns else "Nation_Clean"
+        scores_list = [float(v) for v in chart_candidates[col].tolist()]
+        bar_colors = [get_percentile_tier(val)["bar_color"] for val in scores_list]
 
-    fig = go.Figure(
-        go.Bar(
-            x=chart_candidates[col],
-            y=chart_candidates["Player_Unique"],
-            orientation="h",
-            marker=dict(
-                color=bar_colors,
-                line=dict(color="#101310", width=0.6),
-            ),
-            text=chart_candidates[col].apply(lambda v: f"{v:.1f}"),
-            textposition="outside",
-            cliponaxis=False,
-            textfont=dict(color="#F0F2EB", size=10.5),
-            customdata=chart_candidates[["Player", "Squad", "Pos", nat_col, "Min"]].values,
-            hovertemplate=(
-                "<b>%{customdata[0]}</b><br>"
-                "Percentile: <b>%{x:.1f}</b><br>"
-                "Club: %{customdata[1]}<br>"
-                "Position: %{customdata[2]}<br>"
-                "Nationality: %{customdata[3]}<br>"
-                "Minutes: %{customdata[4]:,}m"
-                "<extra></extra>"
-            ),
+        fig = go.Figure(
+            go.Bar(
+                x=chart_candidates[col],
+                y=chart_candidates["Player_Unique"],
+                orientation="h",
+                marker=dict(
+                    color=bar_colors,
+                    line=dict(color="#101310", width=0.6),
+                ),
+                text=chart_candidates[col].apply(lambda v: f"{v:.1f}"),
+                textposition="outside",
+                cliponaxis=False,
+                textfont=dict(color="#F0F2EB", size=10.5),
+                customdata=chart_candidates[["Player", "Squad", "Pos", nat_col, "Min"]].values,
+                hovertemplate=(
+                    "<b>%{customdata[0]}</b><br>"
+                    "Percentile: <b>%{x:.1f}</b><br>"
+                    "Club: %{customdata[1]}<br>"
+                    "Position: %{customdata[2]}<br>"
+                    "Nationality: %{customdata[3]}<br>"
+                    "Minutes: %{customdata[4]:,}m"
+                    "<extra></extra>"
+                ),
+            )
         )
-    )
 
-    fig = style_figure(fig, height=chart_height, theme=theme)
-    fig.add_vline(x=50, line_dash="dot", line_color="#969D94", line_width=1, opacity=0.45)
-    fig.add_vline(x=90, line_dash="dash", line_color="#B8F34A", line_width=1, opacity=0.5)
+        fig = style_figure(fig, height=chart_height, theme=theme)
+        fig.add_vline(x=50, line_dash="dot", line_color="#969D94", line_width=1, opacity=0.45)
+        fig.add_vline(x=90, line_dash="dash", line_color="#B8F34A", line_width=1, opacity=0.5)
 
-    fig.update_layout(
-        title=dict(text=chart_title, font=dict(color="#F0F2EB", size=13.5)),
-        xaxis=dict(
-            title=dict(text="Percentile (0–100)", font=dict(color="#969D94", size=11)),
-            range=[0, 110],
-            gridcolor="#232A23",
-            tickfont=dict(color="#969D94", size=10),
-        ),
-        yaxis=dict(
-            title="",
-            gridcolor="rgba(0,0,0,0)",
-            tickfont=dict(color="#F0F2EB", size=11),
-            categoryorder="array",
-            categoryarray=chart_candidates["Player_Unique"].tolist(),
-            automargin=True,
-        ),
-        margin=dict(l=12, r=36, t=44, b=34),
-    )
+        fig.update_layout(
+            title=dict(text=chart_title, font=dict(color="#F0F2EB", size=13.5)),
+            xaxis=dict(
+                title=dict(text="Percentile (0–100)", font=dict(color="#969D94", size=11)),
+                range=[0, 110],
+                gridcolor="#232A23",
+                tickfont=dict(color="#969D94", size=10),
+            ),
+            yaxis=dict(
+                title="",
+                gridcolor="rgba(0,0,0,0)",
+                tickfont=dict(color="#F0F2EB", size=11),
+                categoryorder="array",
+                categoryarray=chart_candidates["Player_Unique"].tolist(),
+                automargin=True,
+            ),
+            margin=dict(l=12, r=36, t=44, b=34),
+        )
+
+    if only_chart:
+        return dash.no_update, fig, dash.no_update
 
     # 5. Leaderboard Matrix Table
     if effective_mode == "scout":

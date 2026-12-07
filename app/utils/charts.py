@@ -103,12 +103,12 @@ def build_radar_chart(players, include_position_avg=False, position_avg_scores=N
                 dtick=25,
                 angle=75,
                 tickangle=0,
-                tickfont=dict(color=muted_color, size=9.5),
+                tickfont=dict(color=muted_color, size=10),
                 gridcolor=grid_color,
                 linecolor=line_color,
             ),
             angularaxis=dict(
-                tickfont=dict(color=text_color, size=11, weight=600),
+                tickfont=dict(color=text_color, size=12, weight=600),
                 gridcolor=grid_color,
                 linecolor=line_color,
                 rotation=90,
@@ -118,12 +118,12 @@ def build_radar_chart(players, include_position_avg=False, position_avg_scores=N
         legend=dict(
             orientation="h",
             yanchor="top",
-            y=-0.16,
+            y=-0.14,
             xanchor="center",
             x=0.5,
-            font=dict(color=text_color, size=10.5),
+            font=dict(color=text_color, size=11.5),
         ),
-        margin=dict(l=76, r=76, t=40, b=78),
+        margin=dict(l=72, r=72, t=34, b=68),
     )
     return fig
 
@@ -158,30 +158,30 @@ def build_pizza_chart(player, height=420, theme="dark"):
             "domain": "Attacking",
             "color": tokens["attack_color"],
             "metrics": [
-                ("Goals / 90", "Goals / 90", "Gls_per90_pct", "Gls_per90", "{:.2f}/90"),
-                ("NP xG / 90", "NP xG / 90", "npxG_per90_pct", "npxG_per90", "{:.2f}/90"),
+                ("Goals / 90", "Goals", "Gls_per90_pct", "Gls_per90", "{:.2f}/90"),
+                ("NP xG / 90", "NP xG", "npxG_per90_pct", "npxG_per90", "{:.2f}/90"),
                 ("Shot Quality", "Shot Quality", "npxG/Sh_pct", "npxG/Sh", "{:.2f} npxG/Sh"),
-                ("Finishing (G-xG)", "Finishing<br>(G-xG)", "G-xG_pct", "G-xG", "{:+.2f} vs xG"),
+                ("Finishing (G-xG)", "Finishing", "G-xG_pct", "G-xG", "{:+.2f} vs xG"),
             ],
         },
         {
             "domain": "Possession & Creation",
             "color": tokens["create_color"],
             "metrics": [
-                ("xAssists / 90", "xAssists / 90", "xA_per90_pct", "xA_per90", "{:.2f}/90"),
-                ("Key Passes / 90", "Key Passes<br>/ 90", "KP_per90_pct", "KP_per90", "{:.2f}/90"),
-                ("Prog Passes / 90", "Prog Passes<br>/ 90", "PrgP_per90_pct", "PrgP_per90", "{:.1f}/90"),
-                ("Prog Carries / 90", "Prog Carries<br>/ 90", "PrgC_per90_pct", "PrgC_per90", "{:.1f}/90"),
+                ("xAssists / 90", "xAssists", "xA_per90_pct", "xA_per90", "{:.2f}/90"),
+                ("Key Passes / 90", "Key Passes", "KP_per90_pct", "KP_per90", "{:.2f}/90"),
+                ("Prog Passes / 90", "Prog Passes", "PrgP_per90_pct", "PrgP_per90", "{:.1f}/90"),
+                ("Prog Carries / 90", "Prog Carries", "PrgC_per90_pct", "PrgC_per90", "{:.1f}/90"),
             ],
         },
         {
             "domain": "Defending (pAdj)",
             "color": tokens["defend_color"],
             "metrics": [
-                ("pAdj Tackles / 90", "pAdj Tackles<br>/ 90", "Tkl_pAdj_per90_pct", "Tkl_pAdj_per90", "{:.2f}/90"),
-                ("pAdj Interceptions / 90", "pAdj<br>Interceptions/90", "Int_pAdj_per90_pct", "Int_pAdj_per90", "{:.2f}/90"),
-                ("pAdj Clearances / 90", "pAdj<br>Clearances/90", "Clr_pAdj_per90_pct", "Clr_pAdj_per90", "{:.2f}/90"),
-                ("Aerial Win %", "Aerial Win %", "Won%_pct", "Won%", "{:.1f}%"),
+                ("pAdj Tackles / 90", "pAdj Tackles", "Tkl_pAdj_per90_pct", "Tkl_pAdj_per90", "{:.2f}/90"),
+                ("pAdj Interceptions / 90", "pAdj Int", "Int_pAdj_per90_pct", "Int_pAdj_per90", "{:.2f}/90"),
+                ("pAdj Clearances / 90", "pAdj Clear", "Clr_pAdj_per90_pct", "Clr_pAdj_per90", "{:.2f}/90"),
+                ("Aerial Win %", "Aerial %", "Won%_pct", "Won%", "{:.1f}%"),
             ],
         },
     ]
@@ -243,7 +243,7 @@ def build_pizza_chart(player, height=420, theme="dark"):
                 dtick=25,
                 angle=75,
                 tickangle=0,
-                tickfont=dict(color=muted_color, size=9.5),
+                tickfont=dict(color=muted_color, size=10),
                 gridcolor=grid_color,
                 linecolor=line_color,
             ),
@@ -251,7 +251,7 @@ def build_pizza_chart(player, height=420, theme="dark"):
                 tickmode="array",
                 tickvals=angles,
                 ticktext=labels,
-                tickfont=dict(color=text_color, size=10, weight=600),
+                tickfont=dict(color=text_color, size=11.5, weight=600),
                 rotation=90,
                 direction="clockwise",
                 gridcolor=grid_color,
@@ -261,12 +261,12 @@ def build_pizza_chart(player, height=420, theme="dark"):
         legend=dict(
             orientation="h",
             yanchor="top",
-            y=-0.16,
+            y=-0.12,
             xanchor="center",
             x=0.5,
-            font=dict(color=text_color, size=10.5),
+            font=dict(color=text_color, size=11.5),
         ),
-        margin=dict(l=72, r=72, t=44, b=84),
+        margin=dict(l=76, r=76, t=34, b=64),
     )
     return fig
 
@@ -392,6 +392,7 @@ def build_pca_cluster_scatter(
                     line=dict(color="#FFFFFF" if is_light else "#101310", width=0.7),
                 ),
                 text=cluster_df["Hover_Text"],
+                customdata=list(zip(cluster_df["Player_Unique"].tolist(), cluster_df["Player"].tolist())),
                 hoverinfo="text",
             )
         )
