@@ -35,6 +35,7 @@ from app.utils.styling import (
 )
 from app.utils.player_portraits import render_player_visual
 from app.utils.metric_definitions import get_sample_size_badge
+from app.utils.football_visuals import render_subrole_pitch_svg, render_league_pill
 
 dash.register_page(__name__, path="/similar-players", name="Similar Players", order=5)
 
@@ -408,7 +409,7 @@ def _render_anchor_card(ref_player, best_match=None, best_sim_pct=None, sim_expl
                             dmc.Stack(
                                 [
                                     dmc.Text(ref_name, size="md", fw=700, c=TEXT, lh=1.2),
-                                    dmc.Text(f"{ref_club} · {ref_comp}", size="xs", c=MUTED),
+                                    dmc.Group([render_subrole_pitch_svg(ref_subrole, width=28, height=18, show_tooltip=False), dmc.Text(f"{ref_club}", size="xs", c=TEXT, fw=500), render_league_pill(ref_comp)], gap=6, wrap="wrap"),
                                     dmc.Text(f"{ref_subrole} · {ref_flag} Age {ref_age} · {ref_min:,}'", size="11px", c=MUTED),
                                     dmc.Text(
                                         f"Standout: {ref_snapshot}",
@@ -498,7 +499,7 @@ def _render_anchor_card(ref_player, best_match=None, best_sim_pct=None, sim_expl
                             dmc.Stack(
                                 [
                                     dmc.Text(m_name, size="md", fw=700, c=TEXT, lh=1.2),
-                                    dmc.Text(f"{m_club} · {m_comp}", size="xs", c=MUTED),
+                                    dmc.Group([render_subrole_pitch_svg(m_subrole, width=28, height=18, show_tooltip=False), dmc.Text(f"{m_club}", size="xs", c=TEXT, fw=500), render_league_pill(m_comp)], gap=6, wrap="wrap"),
                                     dmc.Group(
                                         [
                                             dmc.Text(f"{m_subrole} · {m_flag} Age {m_age} · {m_min:,}'", size="12px", c=MUTED),
@@ -821,13 +822,19 @@ def update_similar_players(
                     dmc.TableTd(
                         dmc.Group(
                             [
+                                html.Button(
+                                    html.Span("+ Compare", className="tl-queue-label"),
+                                    type="button",
+                                    className="tl-queue-compare-btn",
+                                    **{"data-compare-player": cand_unique},
+                                ),
                                 render_dossier_action_link(f"/player-profile?player={quote(cand_unique)}", label="Profile"),
                                 render_dossier_action_link(
                                     f"/player-comparison?player1={quote(ref_unique_str)}&player2={quote(cand_unique)}",
                                     label="Compare",
                                 ),
                             ],
-                            gap="sm",
+                            gap="xs",
                             justify="flex-end",
                             wrap="nowrap",
                         ),

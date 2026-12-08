@@ -25,6 +25,7 @@ from app.utils.styling import (
 )
 from app.utils.metric_definitions import SAMPLE_SIZE_THRESHOLD
 from app.utils.player_portraits import render_player_visual
+from app.utils.football_visuals import render_subrole_pitch_svg, render_league_pill
 
 dash.register_page(__name__, path="/player-explorer", name="Explore Players", title="Explore Players — TOUCHLINE")
 
@@ -577,69 +578,132 @@ def update_explorer_table(search, pos, subrole, comp, squad, nation, age_preset,
             mins = int(r.get("Min", 0))
             gls = int(r.get("Gls", 0)) if pd.notna(r.get("Gls")) else 0
             ast = int(r.get("Ast", 0)) if pd.notna(r.get("Ast")) else 0
+            subrole_str = r.get("SubRole", r["Pos"])
             scores = sorted(
                 [(attr, float(r[c])) for attr, c in ATTRIBUTE_COLUMNS.items()],
                 key=lambda x: x[1],
                 reverse=True,
             )
-            top_attr, top_score = scores[0]
-            tier = get_percentile_tier(top_score)
+            top_3 = scores[:3]
+
+            mini_bars = [
+                dmc.Box(
+                    [
+                        dmc.Group(
+                            [
+                                dmc.Text(a_name, size="10.5px", fw=600, c="var(--tl-text-secondary)"),
+                                dmc.Text(
+                                    f"{a_val:.0f}th",
+                                    size="10.5px",
+                                    fw=700,
+                                    style={"color": get_percentile_tier(a_val)["color"], "fontVariantNumeric": "tabular-nums"},
+                                ),
+                            ],
+                            justify="space-between",
+                            mb=3,
+                        ),
+                        html.Div(
+                            html.Div(
+                                className="scout-pct-fill",
+                                style={"width": f"{max(4.0, min(100.0, a_val)):.1f}%", "backgroundColor": get_percentile_tier(a_val)["bar_color"]},
+                            ),
+                            className="scout-pct-track",
+                            style={"width": "100%"},
+                        ),
+                    ]
+                )
+                for a_name, a_val in top_3
+            ]
 
             cards.append(
-                dcc.Link(
-                    dmc.Box(
-                        [
-                            dmc.Group(
+                dmc.Box(
+                    [
+                        dcc.Link(
+                            dmc.Box(
                                 [
-                                    render_player_visual(uid, pos=r["Pos"], width=56, height=70, radius=6, aspect="4:5"),
-                                    dmc.Box(
+                                    dmc.Group(
                                         [
-                                            dmc.Text(r["Player"], size="sm", fw=700, c="var(--tl-text-primary)", truncate="end"),
-                                            dmc.Text(
-                                                f"{r['Squad']} · {r.get('Comp_Clean', '')} · Age {int(r['Age'])}",
-                                                size="11px",
-                                                c="var(--tl-text-muted)",
-                                                truncate="end",
-                                            ),
-                                            dmc.Group(
+                                            render_player_visual(uid, pos=r["Pos"], width=56, height=70, radius=6, aspect="4:5", show_vignette=True),
+                                            dmc.Box(
                                                 [
-                                                    position_badge(r["Pos"], r.get("SubRole", r["Pos"]), size="xs"),
-                                                    dmc.Badge(f"{top_attr} {top_score:.0f}th", size="xs", color=tier["badge_color"], variant="light"),
+                                                    dmc.Group(
+                                                        [
+                                                            dmc.Text(r["Player"], size="sm", fw=700, c="var(--tl-text-primary)", className="scout-candidate-name", truncate="end", style={"flex": 1, "minWidth": 0}),
+                                                            render_subrole_pitch_svg(subrole_str, width=32, height=20, show_tooltip=False),
+                                                        ],
+                                                        gap=6,
+                                                        align="center",
+                                                        wrap="nowrap",
+                                                    ),
+                                                    dmc.Group(
+                                                        [
+                                                            dmc.Text(f"{r['Squad']} · Age {int(r['Age'])}", size="11px", c="var(--tl-text-muted)", truncate="end"),
+                                                            render_league_pill(r.get("Comp_Clean", "")),
+                                                        ],
+                                                        gap=6,
+                                                        mt=2,
+                                                        wrap="wrap",
+                                                    ),
+                                                    dmc.Group(
+                                                        [
+                                                            position_badge(r["Pos"], subrole_str, size="xs"),
+                                                            dmc.Text(r.get("PlayingStyle_Name", ""), size="11px", c="var(--tl-text-secondary)", truncate="end"),
+                                                        ],
+                                                        gap=6,
+                                                        mt=6,
+                                                        wrap="nowrap",
+                                                    ),
                                                 ],
-                                                gap=6,
-                                                mt=6,
-                                                wrap="wrap",
+                                                style={"flex": 1, "minWidth": 0},
                                             ),
                                         ],
-                                        style={"flex": 1, "minWidth": 0},
+                                        gap="sm",
+                                        align="center",
+                                        wrap="nowrap",
+                                        mb="sm",
                                     ),
-                                ],
-                                gap="sm",
-                                align="center",
-                                wrap="nowrap",
-                                mb="xs",
+                                    dmc.SimpleGrid(mini_bars, cols=3, spacing="xs", mb="sm"),
+                                ]
                             ),
-                            dmc.Group(
-                                [
-                                    dmc.Text(r.get("PlayingStyle_Name", ""), size="11px", c="var(--tl-text-secondary)"),
-                                    dmc.Text(
-                                        f"{gls}G + {ast}A · {mins:,}m",
-                                        size="11px",
-                                        c="var(--tl-text-muted)",
-                                        style={"fontVariantNumeric": "tabular-nums"},
-                                    ),
-                                ],
-                                justify="space-between",
-                                pt="xs",
-                                style={"borderTop": "1px solid var(--tl-border-subtle)"},
-                            ),
-                        ],
-                        className="tl-card tl-card-interactive",
-                        p="sm",
-                        style={"height": "100%"},
-                    ),
-                    href=f"/player-profile?player={quote(str(uid))}",
-                    style={"textDecoration": "none", "color": "inherit", "display": "block", "height": "100%"},
+                            href=f"/player-profile?player={quote(str(uid))}",
+                            style={"textDecoration": "none", "color": "inherit", "display": "block"},
+                            className="scout-player-link",
+                        ),
+                        dmc.Group(
+                            [
+                                dmc.Text(
+                                    f"{gls}G + {ast}A · {mins:,}m",
+                                    size="11px",
+                                    c="var(--tl-text-muted)",
+                                    style={"fontVariantNumeric": "tabular-nums"},
+                                ),
+                                dmc.Group(
+                                    [
+                                        html.Button(
+                                            html.Span("+ Compare", className="tl-queue-label"),
+                                            type="button",
+                                            className="tl-queue-compare-btn",
+                                            **{"data-compare-player": str(uid)},
+                                        ),
+                                        dcc.Link(
+                                            dmc.Text("Profile →", size="11.5px", fw=600, c="var(--tl-accent)"),
+                                            href=f"/player-profile?player={quote(str(uid))}",
+                                            style={"textDecoration": "none"},
+                                        ),
+                                    ],
+                                    gap="xs",
+                                    align="center",
+                                ),
+                            ],
+                            justify="space-between",
+                            align="center",
+                            pt="xs",
+                            style={"borderTop": "1px solid var(--tl-border-subtle)"},
+                        ),
+                    ],
+                    className="tl-card tl-card-interactive",
+                    p="sm",
+                    style={"height": "100%", "display": "flex", "flexDirection": "column", "justifyContent": "space-between"},
                 )
             )
         return dmc.SimpleGrid(cards, cols={"base": 1, "sm": 2, "lg": 3}, spacing="sm"), count_text, total_pages
@@ -700,10 +764,16 @@ def update_explorer_table(search, pos, subrole, comp, squad, nation, age_preset,
             rows.append(
                 dmc.TableTr([
                     dmc.TableTd(render_candidate_cell(r, portrait_size=34, show_club=False, show_flag_age=True)),
-                    dmc.TableTd([
-                        dmc.Text(r["Squad"], size="xs", fw=600, c="var(--tl-text-primary)"),
-                        dmc.Text(r.get("Comp_Clean", ""), size="11px", c="var(--tl-text-muted)"),
-                    ]),
+                    dmc.TableTd(
+                        dmc.Stack(
+                            [
+                                dmc.Text(r["Squad"], size="xs", fw=600, c="var(--tl-text-primary)"),
+                                render_league_pill(r.get("Comp_Clean", "")),
+                            ],
+                            gap=3,
+                            align="flex-start",
+                        )
+                    ),
                     dmc.TableTd([
                         position_badge(r["Pos"], r.get("SubRole", r["Pos"])),
                         dmc.Text(r.get("PlayingStyle_Name", "Specialist"), size="11px", c="var(--tl-text-muted)", mt=3),

@@ -42,6 +42,11 @@ from app.utils.player_portraits import (
 )
 from app.utils.report_generator import build_player_scouting_report_pdf
 from app.utils.similarity import find_similar_players
+from app.utils.football_visuals import (
+    render_subrole_pitch_svg,
+    render_league_pill,
+    render_pitch_zone_heatmap,
+)
 
 dash.register_page(__name__, path="/player-profile", name="Player Profile", title="Player Profile — TOUCHLINE")
 
@@ -215,7 +220,7 @@ def _build_zone_distribution(player):
                 align="center",
                 mb="xs",
             ),
-            html.Div(segments, className="tl-zone-bar", style={"marginBottom": "10px"}),
+            render_pitch_zone_heatmap(zones, zone_sum),
             dmc.SimpleGrid(legend_items, cols={"base": 3, "sm": 5}, spacing="xs"),
         ],
         mt="md",
@@ -558,10 +563,17 @@ def update_player_profile(selected_name, metric_mode="per90", chart_type="pizza"
                     hero_portrait_block,
                     dmc.Box(
                         [
-                            dmc.Text(
-                                f"{comp} · {club}".upper(),
-                                className="scout-section-kicker",
-                                style={"color": "var(--tl-accent)"},
+                            dmc.Group(
+                                [
+                                    dmc.Text(
+                                        club.upper(),
+                                        className="scout-section-kicker",
+                                        style={"color": "var(--tl-accent)"},
+                                    ),
+                                    render_league_pill(comp),
+                                ],
+                                gap="xs",
+                                align="center",
                                 mb=4,
                             ),
                             dmc.Title(
@@ -573,11 +585,19 @@ def update_player_profile(selected_name, metric_mode="per90", chart_type="pizza"
                             ),
                             dmc.Group(
                                 [
+                                    render_subrole_pitch_svg(subrole, width=40, height=25),
                                     position_badge(pos, subrole, size="sm"),
                                     dmc.Badge(style_name, color="lime", variant="light", size="sm"),
                                     *([sample_badge] if sample_badge else []),
+                                    html.Button(
+                                        html.Span("+ Compare", className="tl-queue-label"),
+                                        type="button",
+                                        className="tl-queue-compare-btn",
+                                        **{"data-compare-player": str(unique_id)},
+                                    ),
                                 ],
                                 gap="xs",
+                                align="center",
                                 wrap="wrap",
                                 mb="md",
                             ),

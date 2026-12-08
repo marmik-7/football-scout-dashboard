@@ -83,7 +83,8 @@
     "aspect_ratio": 0.863,
     "focal_x": 54,
     "focal_y": 23,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "joachim_andersen.webp"
   },
   "Benjamin André": {
     "scout_id": "Benjamin André",
@@ -100,7 +101,8 @@
     "aspect_ratio": 0.84,
     "focal_x": 52,
     "focal_y": 22,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "benjamin_andré.webp"
   },
   "Antony": {
     "scout_id": "Antony",
@@ -202,7 +204,8 @@
     "aspect_ratio": 0.664,
     "focal_x": 50,
     "focal_y": 31,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "federico_baschirotto.webp"
   },
   "Alessandro Bastoni": {
     "scout_id": "Alessandro Bastoni",
@@ -254,7 +257,8 @@
     "aspect_ratio": 0.758,
     "focal_x": 48,
     "focal_y": 24,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "jarrod_bowen.webp"
   },
   "Ante Budimir": {
     "scout_id": "Ante Budimir",
@@ -271,7 +275,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 50,
     "focal_y": 20,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "ante_budimir.webp"
   },
   "Dan Burn": {
     "scout_id": "Dan Burn",
@@ -288,7 +293,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 50,
     "focal_y": 22,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "dan_burn.webp"
   },
   "Moisés Caicedo": {
     "scout_id": "Moisés Caicedo",
@@ -425,7 +431,8 @@
     "aspect_ratio": 1.062,
     "focal_x": 30,
     "focal_y": 26,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "nathan_collins.webp"
   },
   "Joaquín Correa": {
     "scout_id": "Joaquín Correa",
@@ -561,7 +568,8 @@
     "aspect_ratio": 0.742,
     "focal_x": 56,
     "focal_y": 27,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "giovanni_di_lorenzo.webp"
   },
   "Mouctar Diakhaby": {
     "scout_id": "Mouctar Diakhaby",
@@ -663,7 +671,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 51,
     "focal_y": 31,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "bruno_fernandes.webp"
   },
   "Phil Foden": {
     "scout_id": "Phil Foden",
@@ -698,7 +707,8 @@
     "aspect_ratio": 0.41,
     "focal_x": 48,
     "focal_y": 23,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "morten_frendrup.webp"
   },
   "Remo Freuler": {
     "scout_id": "Remo Freuler",
@@ -715,7 +725,8 @@
     "aspect_ratio": 0.703,
     "focal_x": 51,
     "focal_y": 27,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "remo_freuler.webp"
   },
   "Idrissa Gana Gueye": {
     "scout_id": "Idrissa Gana Gueye",
@@ -732,7 +743,8 @@
     "aspect_ratio": 0.773,
     "focal_x": 47,
     "focal_y": 18,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "idrissa_gana_gueye.webp"
   },
   "Leon Goretzka": {
     "scout_id": "Leon Goretzka",
@@ -766,7 +778,8 @@
     "aspect_ratio": 0.75,
     "focal_x": 49,
     "focal_y": 22,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "ryan_gravenberch.webp"
   },
   "Jack Grealish": {
     "scout_id": "Jack Grealish",
@@ -800,7 +813,8 @@
     "aspect_ratio": 0.75,
     "focal_x": 52,
     "focal_y": 25,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "mason_greenwood.webp"
   },
   "Antoine Griezmann": {
     "scout_id": "Antoine Griezmann",
@@ -834,7 +848,8 @@
     "aspect_ratio": 1.028,
     "focal_x": 52,
     "focal_y": 21,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "mattéo_guendouzi.webp"
   },
   "Bruno Guimarães": {
     "scout_id": "Bruno Guimarães",
@@ -851,7 +866,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 52,
     "focal_y": 22,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "bruno_guimarães.webp"
   },
   "Serhou Guirassy": {
     "scout_id": "Serhou Guirassy",
@@ -902,7 +918,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 50,
     "focal_y": 19,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "joško_gvardiol.webp"
   },
   "Erling Haaland": {
     "scout_id": "Erling Haaland",
@@ -955,7 +972,8 @@
     "aspect_ratio": 0.75,
     "focal_x": 62,
     "focal_y": 26,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "taylor_harwood_bellis.webp"
   },
   "Son Heung-min": {
     "scout_id": "Son Heung-min",
@@ -1023,7 +1041,8 @@
     "aspect_ratio": 0.766,
     "focal_x": 57,
     "focal_y": 26,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "alexander_isak.webp"
   },
   "Alex Iwobi": {
     "scout_id": "Alex Iwobi",
@@ -1040,7 +1059,8 @@
     "aspect_ratio": 0.691,
     "focal_x": 48,
     "focal_y": 31,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "alex_iwobi.webp"
   },
   "Frenkie de Jong": {
     "scout_id": "Frenkie de Jong",
@@ -1109,7 +1129,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 53,
     "focal_y": 23,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "jesper_karlström.webp"
   },
   "Marc-Oliver Kempf": {
     "scout_id": "Marc-Oliver Kempf",
@@ -1143,7 +1164,8 @@
     "aspect_ratio": 0.863,
     "focal_x": 49,
     "focal_y": 24,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "milos_kerkez.webp"
   },
   "Max Kilman": {
     "scout_id": "Max Kilman",
@@ -1160,7 +1182,8 @@
     "aspect_ratio": 0.531,
     "focal_x": 50,
     "focal_y": 23,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "max_kilman.webp"
   },
   "Joshua Kimmich": {
     "scout_id": "Joshua Kimmich",
@@ -1177,7 +1200,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 49,
     "focal_y": 20,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "joshua_kimmich.webp"
   },
   "Tim Kleindienst": {
     "scout_id": "Tim Kleindienst",
@@ -1194,7 +1218,8 @@
     "aspect_ratio": 0.75,
     "focal_x": 50,
     "focal_y": 21,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "tim_kleindienst.webp"
   },
   "Teun Koopmeiners": {
     "scout_id": "Teun Koopmeiners",
@@ -1228,7 +1253,8 @@
     "aspect_ratio": 0.699,
     "focal_x": 46,
     "focal_y": 28,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "nikola_krstović.webp"
   },
   "Khvicha Kvaratskhelia": {
     "scout_id": "Khvicha Kvaratskhelia",
@@ -1297,7 +1323,8 @@
     "aspect_ratio": 1.261,
     "focal_x": 49,
     "focal_y": 22,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "florian_lejeune.webp"
   },
   "Robert Lewandowski": {
     "scout_id": "Robert Lewandowski",
@@ -1349,7 +1376,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 46,
     "focal_y": 22,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "romelu_lukaku.webp"
   },
   "Dodi Lukebakio": {
     "scout_id": "Dodi Lukebakio",
@@ -1366,7 +1394,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 46,
     "focal_y": 25,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "dodi_lukebakio.webp"
   },
   "Sebastiano Luperto": {
     "scout_id": "Sebastiano Luperto",
@@ -1383,7 +1412,8 @@
     "aspect_ratio": 0.602,
     "focal_x": 43,
     "focal_y": 17,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "sebastiano_luperto.webp"
   },
   "Gabriel Magalhães": {
     "scout_id": "Gabriel Magalhães",
@@ -1522,7 +1552,8 @@
     "aspect_ratio": 0.801,
     "focal_x": 53,
     "focal_y": 25,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "bryan_mbeumo.webp"
   },
   "Kasey McAteer": {
     "scout_id": "Kasey McAteer",
@@ -1573,7 +1604,8 @@
     "aspect_ratio": 0.75,
     "focal_x": 38,
     "focal_y": 25,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "nikola_milenković.webp"
   },
   "Yankuba Minteh": {
     "scout_id": "Yankuba Minteh",
@@ -1641,7 +1673,8 @@
     "aspect_ratio": 0.859,
     "focal_x": 56,
     "focal_y": 23,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "cristhian_mosquera.webp"
   },
   "Jamal Musiala": {
     "scout_id": "Jamal Musiala",
@@ -1676,7 +1709,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 50,
     "focal_y": 23,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "obite_ndicka.webp"
   },
   "Michael Olise": {
     "scout_id": "Michael Olise",
@@ -1849,7 +1883,8 @@
     "aspect_ratio": 0.863,
     "focal_x": 49,
     "focal_y": 28,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "roberto_piccoli.webp"
   },
   "Christian Pulisic": {
     "scout_id": "Christian Pulisic",
@@ -1883,7 +1918,8 @@
     "aspect_ratio": 0.723,
     "focal_x": 47,
     "focal_y": 28,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "raphinha.webp"
   },
   "Tijjani Reijnders": {
     "scout_id": "Tijjani Reijnders",
@@ -1969,7 +2005,8 @@
     "aspect_ratio": 0.672,
     "focal_x": 48,
     "focal_y": 20,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "morgan_rogers.webp"
   },
   "Valentin Rongier": {
     "scout_id": "Valentin Rongier",
@@ -2003,7 +2040,8 @@
     "aspect_ratio": 0.75,
     "focal_x": 55,
     "focal_y": 23,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "marten_de_roon.webp"
   },
   "Alexis Saelemaekers": {
     "scout_id": "Alexis Saelemaekers",
@@ -2108,7 +2146,8 @@
     "aspect_ratio": 0.754,
     "focal_x": 47,
     "focal_y": 34,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "kaishu_sano.webp"
   },
   "Sávio": {
     "scout_id": "Sávio",
@@ -2159,7 +2198,8 @@
     "aspect_ratio": 0.645,
     "focal_x": 53,
     "focal_y": 25,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "antoine_semenyo.webp"
   },
   "Xavi Simons": {
     "scout_id": "Xavi Simons",
@@ -2245,7 +2285,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 52,
     "focal_y": 22,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "jonathan_tah.webp"
   },
   "Marcus Thuram": {
     "scout_id": "Marcus Thuram",
@@ -2279,7 +2320,8 @@
     "aspect_ratio": 0.75,
     "focal_x": 49,
     "focal_y": 28,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "youri_tielemans.webp"
   },
   "Federico Valverde": {
     "scout_id": "Federico Valverde",
@@ -2296,7 +2338,8 @@
     "aspect_ratio": 1.313,
     "focal_x": 49,
     "focal_y": 29,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "federico_valverde.webp"
   },
   "Virgil van Dijk": {
     "scout_id": "Virgil van Dijk",
@@ -2331,7 +2374,8 @@
     "aspect_ratio": 0.469,
     "focal_x": 49,
     "focal_y": 18,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "carlos_vicente.webp"
   },
   "Vitinha": {
     "scout_id": "Vitinha",
@@ -2348,7 +2392,8 @@
     "aspect_ratio": 0.75,
     "focal_x": 48,
     "focal_y": 34,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "vitinha.webp"
   },
   "Stefan de Vrij": {
     "scout_id": "Stefan de Vrij",
@@ -2417,7 +2462,8 @@
     "aspect_ratio": 0.617,
     "focal_x": 51,
     "focal_y": 16,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "yoane_wissa.webp"
   },
   "Chris Wood": {
     "scout_id": "Chris Wood",
@@ -2434,7 +2480,8 @@
     "aspect_ratio": 0.629,
     "focal_x": 55,
     "focal_y": 25,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "chris_wood.webp"
   },
   "Granit Xhaka": {
     "scout_id": "Granit Xhaka",
@@ -2451,7 +2498,8 @@
     "aspect_ratio": 0.625,
     "focal_x": 55,
     "focal_y": 23,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "granit_xhaka.webp"
   },
   "Lamine Yamal": {
     "scout_id": "Lamine Yamal",
@@ -2538,7 +2586,8 @@
     "aspect_ratio": 0.703,
     "focal_x": 51,
     "focal_y": 24,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "daniel_muñoz.webp"
   },
   "Emmanuel Gyasi": {
     "scout_id": "Emmanuel Gyasi",
@@ -2555,7 +2604,8 @@
     "aspect_ratio": 0.562,
     "focal_x": 52,
     "focal_y": 27,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "emmanuel_gyasi.webp"
   },
   "Murillo": {
     "scout_id": "Murillo",
@@ -2572,7 +2622,8 @@
     "aspect_ratio": 0.449,
     "focal_x": 50,
     "focal_y": 20,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "murillo.webp"
   },
   "Angeliño": {
     "scout_id": "Angeliño",
@@ -2589,7 +2640,8 @@
     "aspect_ratio": 1.0,
     "focal_x": 51,
     "focal_y": 29,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "angeliño.webp"
   },
   "Antonee Robinson": {
     "scout_id": "Antonee Robinson",
@@ -2623,7 +2675,8 @@
     "aspect_ratio": 0.73,
     "focal_x": 41,
     "focal_y": 15,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "jackson_tchatchoua.webp"
   },
   "Levi Colwill": {
     "scout_id": "Levi Colwill",
@@ -2640,7 +2693,8 @@
     "aspect_ratio": 0.746,
     "focal_x": 49,
     "focal_y": 29,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "levi_colwill.webp"
   },
   "Gianluca Mancini": {
     "scout_id": "Gianluca Mancini",
@@ -2657,7 +2711,8 @@
     "aspect_ratio": 0.75,
     "focal_x": 39,
     "focal_y": 26,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "gianluca_mancini.webp"
   },
   "Omar El Hilali": {
     "scout_id": "Omar El Hilali",
@@ -2674,7 +2729,8 @@
     "aspect_ratio": 0.766,
     "focal_x": 51,
     "focal_y": 26,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "omar_el_hilali.webp"
   },
   "Jay Idzes": {
     "scout_id": "Jay Idzes",
@@ -2691,7 +2747,8 @@
     "aspect_ratio": 0.664,
     "focal_x": 48,
     "focal_y": 23,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "jay_idzes.webp"
   },
   "Maxence Lacroix": {
     "scout_id": "Maxence Lacroix",
@@ -2708,7 +2765,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 47,
     "focal_y": 22,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "maxence_lacroix.webp"
   },
   "Tyrick Mitchell": {
     "scout_id": "Tyrick Mitchell",
@@ -2725,7 +2783,8 @@
     "aspect_ratio": 0.75,
     "focal_x": 42,
     "focal_y": 16,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "tyrick_mitchell.webp"
   },
   "Illia Zabarnyi": {
     "scout_id": "Illia Zabarnyi",
@@ -2742,7 +2801,8 @@
     "aspect_ratio": 0.77,
     "focal_x": 49,
     "focal_y": 25,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "illia_zabarnyi.webp"
   },
   "Aarón Martín": {
     "scout_id": "Aarón Martín",
@@ -2759,7 +2819,8 @@
     "aspect_ratio": 0.66,
     "focal_x": 46,
     "focal_y": 22,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "aarón_martín.webp"
   },
   "Vitaliy Mykolenko": {
     "scout_id": "Vitaliy Mykolenko",
@@ -2776,7 +2837,8 @@
     "aspect_ratio": 0.77,
     "focal_x": 51,
     "focal_y": 27,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "vitaliy_mykolenko.webp"
   },
   "Calvin Bassey": {
     "scout_id": "Calvin Bassey",
@@ -2793,7 +2855,8 @@
     "aspect_ratio": 0.738,
     "focal_x": 58,
     "focal_y": 30,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "calvin_bassey.webp"
   },
   "Danilho Doekhi": {
     "scout_id": "Danilho Doekhi",
@@ -2810,7 +2873,8 @@
     "aspect_ratio": 0.637,
     "focal_x": 46,
     "focal_y": 23,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "danilho_doekhi.webp"
   },
   "Jordan Lefort": {
     "scout_id": "Jordan Lefort",
@@ -2827,7 +2891,8 @@
     "aspect_ratio": 0.574,
     "focal_x": 62,
     "focal_y": 16,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "jordan_lefort.webp"
   },
   "Gabriele Zappa": {
     "scout_id": "Gabriele Zappa",
@@ -2844,7 +2909,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 51,
     "focal_y": 27,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "gabriele_zappa.webp"
   },
   "Marc Guéhi": {
     "scout_id": "Marc Guéhi",
@@ -2861,7 +2927,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 49,
     "focal_y": 26,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "marc_guéhi.webp"
   },
   "Ola Aina": {
     "scout_id": "Ola Aina",
@@ -2878,7 +2945,8 @@
     "aspect_ratio": 0.867,
     "focal_x": 55,
     "focal_y": 20,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "ola_aina.webp"
   },
   "Sam Beukema": {
     "scout_id": "Sam Beukema",
@@ -2895,7 +2963,8 @@
     "aspect_ratio": 1.0,
     "focal_x": 50,
     "focal_y": 25,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "sam_beukema.webp"
   },
   "Johan Vásquez": {
     "scout_id": "Johan Vásquez",
@@ -2912,7 +2981,8 @@
     "aspect_ratio": 0.801,
     "focal_x": 50,
     "focal_y": 28,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "johan_vásquez.webp"
   },
   "Dodô": {
     "scout_id": "Dodô",
@@ -2929,7 +2999,8 @@
     "aspect_ratio": 0.473,
     "focal_x": 50,
     "focal_y": 24,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "dodô.webp"
   },
   "Simon Sohm": {
     "scout_id": "Simon Sohm",
@@ -2946,7 +3017,8 @@
     "aspect_ratio": 0.75,
     "focal_x": 52,
     "focal_y": 27,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "simon_sohm.webp"
   },
   "Marc Cucurella": {
     "scout_id": "Marc Cucurella",
@@ -2963,7 +3035,8 @@
     "aspect_ratio": 0.715,
     "focal_x": 49,
     "focal_y": 24,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "marc_cucurella.webp"
   },
   "Luca Ranieri": {
     "scout_id": "Luca Ranieri",
@@ -2980,7 +3053,8 @@
     "aspect_ratio": 0.832,
     "focal_x": 52,
     "focal_y": 20,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "luca_ranieri.webp"
   },
   "Lewis Cook": {
     "scout_id": "Lewis Cook",
@@ -2997,7 +3071,8 @@
     "aspect_ratio": 0.805,
     "focal_x": 51,
     "focal_y": 22,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "lewis_cook.webp"
   },
   "Marash Kumbulla": {
     "scout_id": "Marash Kumbulla",
@@ -3014,7 +3089,8 @@
     "aspect_ratio": 0.516,
     "focal_x": 42,
     "focal_y": 34,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "marash_kumbulla.webp"
   },
   "Omar Alderete": {
     "scout_id": "Omar Alderete",
@@ -3031,7 +3107,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 51,
     "focal_y": 26,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "omar_alderete.webp"
   },
   "Aimar Oroz": {
     "scout_id": "Aimar Oroz",
@@ -3048,7 +3125,8 @@
     "aspect_ratio": 1.016,
     "focal_x": 42,
     "focal_y": 24,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "aimar_oroz.webp"
   },
   "Hauke Wahl": {
     "scout_id": "Hauke Wahl",
@@ -3065,7 +3143,8 @@
     "aspect_ratio": 0.551,
     "focal_x": 49,
     "focal_y": 23,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "hauke_wahl.webp"
   },
   "João Gomes": {
     "scout_id": "João Gomes",
@@ -3082,7 +3161,8 @@
     "aspect_ratio": 0.652,
     "focal_x": 53,
     "focal_y": 23,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "joão_gomes.webp"
   },
   "Martín Zubimendi": {
     "scout_id": "Martín Zubimendi",
@@ -3099,7 +3179,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 49,
     "focal_y": 23,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "martín_zubimendi.webp"
   },
   "Jan Paul van Hecke": {
     "scout_id": "Jan Paul van Hecke",
@@ -3116,7 +3197,8 @@
     "aspect_ratio": 1.164,
     "focal_x": 49,
     "focal_y": 30,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "jan_paul_van_hecke.webp"
   },
   "Jaka Bijol": {
     "scout_id": "Jaka Bijol",
@@ -3133,7 +3215,8 @@
     "aspect_ratio": 0.586,
     "focal_x": 49,
     "focal_y": 17,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "jaka_bijol.webp"
   },
   "Scott McTominay": {
     "scout_id": "Scott McTominay",
@@ -3150,7 +3233,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 50,
     "focal_y": 25,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "scott_mctominay.webp"
   },
   "Enzo Fernández": {
     "scout_id": "Enzo Fernández",
@@ -3167,7 +3251,8 @@
     "aspect_ratio": 0.793,
     "focal_x": 49,
     "focal_y": 24,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "enzo_fernández.webp"
   },
   "Nélson Semedo": {
     "scout_id": "Nélson Semedo",
@@ -3184,7 +3269,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 48,
     "focal_y": 22,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "nélson_semedo.webp"
   },
   "Philipp Treu": {
     "scout_id": "Philipp Treu",
@@ -3201,7 +3287,8 @@
     "aspect_ratio": 0.512,
     "focal_x": 50,
     "focal_y": 27,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "philipp_treu.webp"
   },
   "Julian Weigl": {
     "scout_id": "Julian Weigl",
@@ -3218,7 +3305,8 @@
     "aspect_ratio": 0.812,
     "focal_x": 38,
     "focal_y": 25,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "julian_weigl.webp"
   },
   "Éderson": {
     "scout_id": "Éderson",
@@ -3252,7 +3340,8 @@
     "aspect_ratio": 0.648,
     "focal_x": 71,
     "focal_y": 24,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "giuseppe_pezzella.webp"
   },
   "Luis Milla": {
     "scout_id": "Luis Milla",
@@ -3269,7 +3358,8 @@
     "aspect_ratio": 0.559,
     "focal_x": 50,
     "focal_y": 18,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "luis_milla.webp"
   },
   "Leandro Cabrera": {
     "scout_id": "Leandro Cabrera",
@@ -3286,7 +3376,8 @@
     "aspect_ratio": 0.605,
     "focal_x": 47,
     "focal_y": 23,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "leandro_cabrera.webp"
   },
   "Mitchell Weiser": {
     "scout_id": "Mitchell Weiser",
@@ -3303,7 +3394,8 @@
     "aspect_ratio": 0.75,
     "focal_x": 52,
     "focal_y": 25,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "mitchell_weiser.webp"
   },
   "Ritsu Doan": {
     "scout_id": "Ritsu Doan",
@@ -3320,7 +3412,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 52,
     "focal_y": 30,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "ritsu_doan.webp"
   },
   "Andrey Santos": {
     "scout_id": "Andrey Santos",
@@ -3337,7 +3430,8 @@
     "aspect_ratio": 0.746,
     "focal_x": 53,
     "focal_y": 13,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "andrey_santos.webp"
   },
   "Valentin Atangana Edoa": {
     "scout_id": "Valentin Atangana Edoa",
@@ -3354,7 +3448,8 @@
     "aspect_ratio": 0.746,
     "focal_x": 55,
     "focal_y": 19,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "valentin_atangana_edoa.webp"
   },
   "Andre-Frank Zambo Anguissa": {
     "scout_id": "Andre-Frank Zambo Anguissa",
@@ -3371,7 +3466,8 @@
     "aspect_ratio": 0.559,
     "focal_x": 50,
     "focal_y": 19,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "andre_frank_zambo_anguissa.webp"
   },
   "Saúl Coco": {
     "scout_id": "Saúl Coco",
@@ -3388,7 +3484,8 @@
     "aspect_ratio": 0.629,
     "focal_x": 49,
     "focal_y": 28,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "saúl_coco.webp"
   },
   "Maximilian Eggestein": {
     "scout_id": "Maximilian Eggestein",
@@ -3405,7 +3502,8 @@
     "aspect_ratio": 0.75,
     "focal_x": 49,
     "focal_y": 19,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "maximilian_eggestein.webp"
   },
   "Giorgos Kyriakopoulos": {
     "scout_id": "Giorgos Kyriakopoulos",
@@ -3422,7 +3520,8 @@
     "aspect_ratio": 0.785,
     "focal_x": 44,
     "focal_y": 31,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "giorgos_kyriakopoulos.webp"
   },
   "Noussair Mazraoui": {
     "scout_id": "Noussair Mazraoui",
@@ -3439,7 +3538,8 @@
     "aspect_ratio": 0.816,
     "focal_x": 51,
     "focal_y": 23,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "noussair_mazraoui.webp"
   },
   "Himad Abdelli": {
     "scout_id": "Himad Abdelli",
@@ -3456,7 +3556,8 @@
     "aspect_ratio": 0.645,
     "focal_x": 52,
     "focal_y": 12,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "himad_abdelli.webp"
   },
   "Romano Schmid": {
     "scout_id": "Romano Schmid",
@@ -3473,7 +3574,8 @@
     "aspect_ratio": 0.477,
     "focal_x": 46,
     "focal_y": 23,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "romano_schmid.webp"
   },
   "Samuele Ricci": {
     "scout_id": "Samuele Ricci",
@@ -3490,7 +3592,8 @@
     "aspect_ratio": 0.738,
     "focal_x": 47,
     "focal_y": 25,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "samuele_ricci.webp"
   },
   "Jamie Vardy": {
     "scout_id": "Jamie Vardy",
@@ -3507,7 +3610,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 49,
     "focal_y": 24,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "jamie_vardy.webp"
   },
   "Eric Smith": {
     "scout_id": "Eric Smith",
@@ -3524,7 +3628,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 48,
     "focal_y": 24,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "eric_smith.webp"
   },
   "Manuel Locatelli": {
     "scout_id": "Manuel Locatelli",
@@ -3541,7 +3646,8 @@
     "aspect_ratio": 0.758,
     "focal_x": 54,
     "focal_y": 21,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "manuel_locatelli.webp"
   },
   "Christian Nørgaard": {
     "scout_id": "Christian Nørgaard",
@@ -3558,7 +3664,8 @@
     "aspect_ratio": 0.688,
     "focal_x": 40,
     "focal_y": 23,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "christian_nørgaard.webp"
   },
   "Diego Rico": {
     "scout_id": "Diego Rico",
@@ -3575,7 +3682,8 @@
     "aspect_ratio": 0.852,
     "focal_x": 49,
     "focal_y": 27,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "diego_rico.webp"
   },
   "Wout Faes": {
     "scout_id": "Wout Faes",
@@ -3592,7 +3700,8 @@
     "aspect_ratio": 0.836,
     "focal_x": 50,
     "focal_y": 25,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "wout_faes.webp"
   },
   "Diogo Dalot": {
     "scout_id": "Diogo Dalot",
@@ -3609,7 +3718,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 51,
     "focal_y": 25,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "diogo_dalot.webp"
   },
   "Thomas Partey": {
     "scout_id": "Thomas Partey",
@@ -3626,7 +3736,8 @@
     "aspect_ratio": 0.652,
     "focal_x": 52,
     "focal_y": 26,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "thomas_partey.webp"
   },
   "Daley Blind": {
     "scout_id": "Daley Blind",
@@ -3643,7 +3754,8 @@
     "aspect_ratio": 0.75,
     "focal_x": 53,
     "focal_y": 37,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "daley_blind.webp"
   },
   "Ko Itakura": {
     "scout_id": "Ko Itakura",
@@ -3660,7 +3772,8 @@
     "aspect_ratio": 0.719,
     "focal_x": 52,
     "focal_y": 24,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "ko_itakura.webp"
   },
   "Zuriko Davitashvili": {
     "scout_id": "Zuriko Davitashvili",
@@ -3677,7 +3790,8 @@
     "aspect_ratio": 0.75,
     "focal_x": 51,
     "focal_y": 15,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "zuriko_davitashvili.webp"
   },
   "Marshall Munetsi": {
     "scout_id": "Marshall Munetsi",
@@ -3694,7 +3808,8 @@
     "aspect_ratio": 0.73,
     "focal_x": 47,
     "focal_y": 23,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "marshall_munetsi.webp"
   },
   "Philipp Lienhart": {
     "scout_id": "Philipp Lienhart",
@@ -3711,7 +3826,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 53,
     "focal_y": 26,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "philipp_lienhart.webp"
   },
   "Matthis Abline": {
     "scout_id": "Matthis Abline",
@@ -3728,7 +3844,8 @@
     "aspect_ratio": 0.707,
     "focal_x": 51,
     "focal_y": 28,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "matthis_abline.webp"
   },
   "Andrej Kramarić": {
     "scout_id": "Andrej Kramarić",
@@ -3745,7 +3862,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 49,
     "focal_y": 19,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "andrej_kramarić.webp"
   },
   "Johan Mojica": {
     "scout_id": "Johan Mojica",
@@ -3762,7 +3880,8 @@
     "aspect_ratio": 0.602,
     "focal_x": 53,
     "focal_y": 26,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "johan_mojica.webp"
   },
   "Adrien Truffert": {
     "scout_id": "Adrien Truffert",
@@ -3779,7 +3898,8 @@
     "aspect_ratio": 0.75,
     "focal_x": 53,
     "focal_y": 26,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "adrien_truffert.webp"
   },
   "Sam Morsy": {
     "scout_id": "Sam Morsy",
@@ -3796,7 +3916,8 @@
     "aspect_ratio": 0.566,
     "focal_x": 47,
     "focal_y": 22,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "sam_morsy.webp"
   },
   "Leif Davis": {
     "scout_id": "Leif Davis",
@@ -3813,7 +3934,8 @@
     "aspect_ratio": 0.789,
     "focal_x": 48,
     "focal_y": 26,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "leif_davis.webp"
   },
   "Sergi Darder": {
     "scout_id": "Sergi Darder",
@@ -3830,7 +3952,8 @@
     "aspect_ratio": 0.445,
     "focal_x": 53,
     "focal_y": 17,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "sergi_darder.webp"
   },
   "Mario Gila": {
     "scout_id": "Mario Gila",
@@ -3847,7 +3970,8 @@
     "aspect_ratio": 0.648,
     "focal_x": 56,
     "focal_y": 20,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "mario_gila.webp"
   },
   "Angelo Stiller": {
     "scout_id": "Angelo Stiller",
@@ -3864,7 +3988,8 @@
     "aspect_ratio": 0.617,
     "focal_x": 46,
     "focal_y": 21,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "angelo_stiller.webp"
   },
   "Diego López": {
     "scout_id": "Diego López",
@@ -3881,7 +4006,8 @@
     "aspect_ratio": 0.871,
     "focal_x": 46,
     "focal_y": 32,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "diego_lópez.webp"
   },
   "Óscar Mingueza": {
     "scout_id": "Óscar Mingueza",
@@ -3898,7 +4024,8 @@
     "aspect_ratio": 0.699,
     "focal_x": 52,
     "focal_y": 17,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "óscar_mingueza.webp"
   },
   "Senne Lynen": {
     "scout_id": "Senne Lynen",
@@ -3915,7 +4042,8 @@
     "aspect_ratio": 0.75,
     "focal_x": 53,
     "focal_y": 24,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "senne_lynen.webp"
   },
   "Elliot Anderson": {
     "scout_id": "Elliot Anderson",
@@ -3932,7 +4060,8 @@
     "aspect_ratio": 0.672,
     "focal_x": 52,
     "focal_y": 21,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "elliot_anderson.webp"
   },
   "Sergio Gómez": {
     "scout_id": "Sergio Gómez",
@@ -3949,7 +4078,8 @@
     "aspect_ratio": 0.75,
     "focal_x": 54,
     "focal_y": 23,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "sergio_gómez.webp"
   },
   "Antonio Blanco": {
     "scout_id": "Antonio Blanco",
@@ -4238,7 +4368,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 49,
     "focal_y": 24,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "emmanuel_agbadou.webp"
   },
   "Lucien Agoume": {
     "scout_id": "Lucien Agoume",
@@ -4578,7 +4709,8 @@
     "aspect_ratio": 0.414,
     "focal_x": 44,
     "focal_y": 21,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "marcos_alonso.webp"
   },
   "Domingos André Ribeiro Almeida": {
     "scout_id": "Domingos André Ribeiro Almeida",
@@ -5139,7 +5271,8 @@
     "aspect_ratio": 0.898,
     "focal_x": 51,
     "focal_y": 22,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "tommaso_augello.webp"
   },
   "Carlos Augusto": {
     "scout_id": "Carlos Augusto",
@@ -5275,7 +5408,8 @@
     "aspect_ratio": 0.75,
     "focal_x": 55,
     "focal_y": 23,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "loïc_bade.webp"
   },
   "Shavy Babicka": {
     "scout_id": "Shavy Babicka",
@@ -5513,7 +5647,8 @@
     "aspect_ratio": 0.492,
     "focal_x": 51,
     "focal_y": 28,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "carlos_baleba.webp"
   },
   "Leonardo Balerdi": {
     "scout_id": "Leonardo Balerdi",
@@ -7094,7 +7229,8 @@
     "aspect_ratio": 0.723,
     "focal_x": 51,
     "focal_y": 13,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "mahdi_camara.webp"
   },
   "Andrea Cambiaso": {
     "scout_id": "Andrea Cambiaso",
@@ -7298,7 +7434,8 @@
     "aspect_ratio": 1.0,
     "focal_x": 45,
     "focal_y": 28,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "carmona.webp"
   },
   "Matty Cash": {
     "scout_id": "Matty Cash",
@@ -7825,7 +7962,8 @@
     "aspect_ratio": 0.801,
     "focal_x": 62,
     "focal_y": 25,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "diego_coppola.webp"
   },
   "Ángel Correa": {
     "scout_id": "Ángel Correa",
@@ -7910,7 +8048,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 48,
     "focal_y": 34,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "samu_costa.webp"
   },
   "Vladimír Coufal": {
     "scout_id": "Vladimír Coufal",
@@ -7944,7 +8083,8 @@
     "aspect_ratio": 0.613,
     "focal_x": 50,
     "focal_y": 27,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "logan_costa.webp"
   },
   "Tanguy Coulibaly": {
     "scout_id": "Tanguy Coulibaly",
@@ -7978,7 +8118,8 @@
     "aspect_ratio": 0.75,
     "focal_x": 46,
     "focal_y": 11,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "lassana_coulibaly.webp"
   },
   "Nicolas Cozza": {
     "scout_id": "Nicolas Cozza",
@@ -8199,7 +8340,8 @@
     "aspect_ratio": 0.781,
     "focal_x": 48,
     "focal_y": 19,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "mikkel_damsgaard.webp"
   },
   "Kévin Danois": {
     "scout_id": "Kévin Danois",
@@ -8964,7 +9106,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 50,
     "focal_y": 24,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "guela_doué.webp"
   },
   "Ismaël Doukouré": {
     "scout_id": "Ismaël Doukouré",
@@ -9202,7 +9345,8 @@
     "aspect_ratio": 0.461,
     "focal_x": 49,
     "focal_y": 22,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "aron_dønnum.webp"
   },
   "Kingsley Ehizibue": {
     "scout_id": "Kingsley Ehizibue",
@@ -9729,7 +9873,8 @@
     "aspect_ratio": 0.738,
     "focal_x": 52,
     "focal_y": 31,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "mateus_fernandes.webp"
   },
   "Jordan Ferri": {
     "scout_id": "Jordan Ferri",
@@ -10477,7 +10622,8 @@
     "aspect_ratio": 0.852,
     "focal_x": 56,
     "focal_y": 31,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "dimitris_giannoulis.webp"
   },
   "Samuel Gigot": {
     "scout_id": "Samuel Gigot",
@@ -11412,7 +11558,8 @@
     "aspect_ratio": 0.598,
     "focal_x": 53,
     "focal_y": 17,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "florent_hanin.webp"
   },
   "Kai Havertz": {
     "scout_id": "Kai Havertz",
@@ -11599,7 +11746,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 47,
     "focal_y": 19,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "theo_hernández.webp"
   },
   "Yangel Herrera": {
     "scout_id": "Yangel Herrera",
@@ -11633,7 +11781,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 45,
     "focal_y": 22,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "piero_hincapié.webp"
   },
   "Isak Hien": {
     "scout_id": "Isak Hien",
@@ -11922,7 +12071,8 @@
     "aspect_ratio": 0.824,
     "focal_x": 48,
     "focal_y": 18,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "pierre_højbjerg.webp"
   },
   "Oscar Højlund": {
     "scout_id": "Oscar Højlund",
@@ -12109,7 +12259,8 @@
     "aspect_ratio": 0.453,
     "focal_x": 42,
     "focal_y": 17,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "junya_ito.webp"
   },
   "Marko Ivezić": {
     "scout_id": "Marko Ivezić",
@@ -12602,7 +12753,8 @@
     "aspect_ratio": 0.5,
     "focal_x": 47,
     "focal_y": 14,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "james_justin.webp"
   },
   "Christian Kabasele": {
     "scout_id": "Christian Kabasele",
@@ -13299,7 +13451,8 @@
     "aspect_ratio": 0.719,
     "focal_x": 49,
     "focal_y": 23,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "ezri_konsa.webp"
   },
   "Odilon Kossounou": {
     "scout_id": "Odilon Kossounou",
@@ -13435,7 +13588,8 @@
     "aspect_ratio": 0.961,
     "focal_x": 43,
     "focal_y": 25,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "alex_král.webp"
   },
   "Frans Krätzig": {
     "scout_id": "Frans Krätzig",
@@ -13673,7 +13827,8 @@
     "aspect_ratio": 0.688,
     "focal_x": 45,
     "focal_y": 22,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "kenny_lala.webp"
   },
   "Cyle Larin": {
     "scout_id": "Cyle Larin",
@@ -15271,7 +15426,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 50,
     "focal_y": 19,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "jean_philippe_mateta.webp"
   },
   "Nemanja Matić": {
     "scout_id": "Nemanja Matić",
@@ -16444,7 +16600,8 @@
     "aspect_ratio": 0.887,
     "focal_x": 40,
     "focal_y": 28,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "keito_nakamura.webp"
   },
   "Sebastian Nanasi": {
     "scout_id": "Sebastian Nanasi",
@@ -16801,7 +16958,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 51,
     "focal_y": 26,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "moussa_niakhate.webp"
   },
   "Abdoulaye Niakhate Ndiaye": {
     "scout_id": "Abdoulaye Niakhate Ndiaye",
@@ -17906,7 +18064,8 @@
     "aspect_ratio": 0.789,
     "focal_x": 50,
     "focal_y": 24,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "pedro_pereira.webp"
   },
   "Romain Perraud": {
     "scout_id": "Romain Perraud",
@@ -17957,7 +18116,8 @@
     "aspect_ratio": 0.715,
     "focal_x": 51,
     "focal_y": 13,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "gaëtan_perrin.webp"
   },
   "Máximo Perrone": {
     "scout_id": "Máximo Perrone",
@@ -18688,7 +18848,8 @@
     "aspect_ratio": 0.641,
     "focal_x": 50,
     "focal_y": 29,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "alessio_romagnoli.webp"
   },
   "Cristian Romero": {
     "scout_id": "Cristian Romero",
@@ -18824,7 +18985,8 @@
     "aspect_ratio": 0.801,
     "focal_x": 59,
     "focal_y": 23,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "nicolò_rovella.webp"
   },
   "Anthony Rouault": {
     "scout_id": "Anthony Rouault",
@@ -19351,7 +19513,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 51,
     "focal_y": 24,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "ismaila_sarr.webp"
   },
   "Malang Sarr": {
     "scout_id": "Malang Sarr",
@@ -19487,7 +19650,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 46,
     "focal_y": 28,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "fabian_schär.webp"
   },
   "András Schäfer": {
     "scout_id": "András Schäfer",
@@ -19725,7 +19889,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 49,
     "focal_y": 16,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "bernardo_silva.webp"
   },
   "Fábio Silva": {
     "scout_id": "Fábio Silva",
@@ -20864,7 +21029,8 @@
     "aspect_ratio": 0.785,
     "focal_x": 53,
     "focal_y": 23,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "james_tarkowski.webp"
   },
   "Nuno Tavares": {
     "scout_id": "Nuno Tavares",
@@ -20966,7 +21132,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 48,
     "focal_y": 27,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "aurélien_tchouaméni.webp"
   },
   "Álvaro Tejero": {
     "scout_id": "Álvaro Tejero",
@@ -21102,7 +21269,8 @@
     "aspect_ratio": 0.75,
     "focal_x": 49,
     "focal_y": 26,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "arthur_theate.webp"
   },
   "Malick Thiaw": {
     "scout_id": "Malick Thiaw",
@@ -22326,7 +22494,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 45,
     "focal_y": 25,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "iñaki_williams.webp"
   },
   "Nico Williams": {
     "scout_id": "Nico Williams",
@@ -22666,7 +22835,8 @@
     "aspect_ratio": 0.684,
     "focal_x": 57,
     "focal_y": 25,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "mattia_zaccagni.webp"
   },
   "Denis Zakaria": {
     "scout_id": "Denis Zakaria",
@@ -22921,7 +23091,8 @@
     "aspect_ratio": 0.965,
     "focal_x": 52,
     "focal_y": 32,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "nadir_zortea.webp"
   },
   "Luck Zogbé": {
     "scout_id": "Luck Zogbé",
@@ -23007,7 +23178,8 @@
     "aspect_ratio": 0.805,
     "focal_x": 52,
     "focal_y": 28,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "rayan_aït_nouri.webp"
   },
   "Jean-Daniel Akpa-Akpro": {
     "scout_id": "Jean-Daniel Akpa-Akpro",
@@ -23109,7 +23281,8 @@
     "aspect_ratio": 0.688,
     "focal_x": 52,
     "focal_y": 19,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "cristian_cásseres_jr.webp"
   },
   "Alexis Claude-Maurice": {
     "scout_id": "Alexis Claude-Maurice",
@@ -23211,7 +23384,8 @@
     "aspect_ratio": 0.734,
     "focal_x": 57,
     "focal_y": 23,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "morgan_gibbs_white.webp"
   },
   "Andreas Hanche-Olsen": {
     "scout_id": "Andreas Hanche-Olsen",
@@ -23279,7 +23453,8 @@
     "aspect_ratio": 1.071,
     "focal_x": 49,
     "focal_y": 32,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "lee_jae_sung.webp"
   },
   "Kiké": {
     "scout_id": "Kiké",
@@ -23330,7 +23505,8 @@
     "aspect_ratio": 0.41,
     "focal_x": 64,
     "focal_y": 16,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "keane_lewis_potter.webp"
   },
   "Myles Lewis-Skelly": {
     "scout_id": "Myles Lewis-Skelly",
@@ -23466,7 +23642,8 @@
     "aspect_ratio": 0.746,
     "focal_x": 50,
     "focal_y": 27,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "dara_oshea.webp"
   },
   "Matt O'Riley": {
     "scout_id": "Matt O'Riley",
@@ -23517,7 +23694,8 @@
     "aspect_ratio": 0.668,
     "focal_x": 48,
     "focal_y": 20,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "nicolás_paz.webp"
   },
   "Théo Sainte-Luce": {
     "scout_id": "Théo Sainte-Luce",
@@ -23551,7 +23729,8 @@
     "aspect_ratio": 0.75,
     "focal_x": 55,
     "focal_y": 22,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "sergi.webp"
   },
   "Musa Al-Taamari": {
     "scout_id": "Musa Al-Taamari",
@@ -23585,7 +23764,8 @@
     "aspect_ratio": 0.734,
     "focal_x": 51,
     "focal_y": 24,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "aaron_wan_bissaka.webp"
   },
   "Kyle Walker-Peters": {
     "scout_id": "Kyle Walker-Peters",
@@ -23602,7 +23782,8 @@
     "aspect_ratio": 0.75,
     "focal_x": 48,
     "focal_y": 26,
-    "face_detected": true
+    "face_detected": true,
+    "cutout": "kyle_walker_peters.webp"
   },
   "James Ward-Prowse": {
     "scout_id": "James Ward-Prowse",

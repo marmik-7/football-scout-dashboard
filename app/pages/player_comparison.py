@@ -23,6 +23,7 @@ from app.utils.player_portraits import render_player_visual
 from app.utils.player_analysis import get_player_strengths_and_weaknesses
 from app.utils.metric_definitions import SAMPLE_SIZE_THRESHOLD
 from app.utils.report_generator import build_comparison_report_pdf
+from app.utils.football_visuals import render_subrole_pitch_svg, render_league_pill
 
 dash.register_page(__name__, path="/player-comparison", name="Compare", title="Compare Players — TOUCHLINE")
 
@@ -753,7 +754,60 @@ def update_comparison_views(selected_names, metric_mode="per90", show_deltas=Tru
         value="core",
     )
 
-    stats_matrix_ui = html.Div([table_tabs, executive_verdict])
+    # Tale of the Tape: 7-Dimension Lead Tally across selected players
+    dim_leads = [0] * len(players)
+    for _attr, _col in ATTRIBUTE_COLUMNS.items():
+        vals = [float(p.get(_col, 0.0) or 0.0) for p in players]
+        max_v = max(vals)
+        winners = [idx for idx, v in enumerate(vals) if abs(v - max_v) < 1e-6]
+        if len(winners) == 1:
+            dim_leads[winners[0]] += 1
+
+    tape_cells = []
+    for i, p in enumerate(players):
+        color = PLAYER_COMPARE_COLORS[i % len(PLAYER_COMPARE_COLORS)]
+        wins = dim_leads[i]
+        pct_w = (wins / 7.0) * 100.0
+        tape_cells.append(
+            dmc.Box(
+                [
+                    dmc.Group(
+                        [
+                            dmc.Group(
+                                [
+                                    html.Span("●", style={"color": color, "fontSize": "10px"}),
+                                    dmc.Text(p["Player"], size="xs", fw=600, c="var(--tl-text-primary)", truncate="end"),
+                                ],
+                                gap=5,
+                                wrap="nowrap",
+                                style={"minWidth": 0, "flex": 1},
+                            ),
+                            dmc.Text(
+                                f"{wins}/7 leads",
+                                size="11px",
+                                fw=700,
+                                c=color,
+                                style={"fontVariantNumeric": "tabular-nums", "flexShrink": 0},
+                            ),
+                        ],
+                        justify="space-between",
+                        wrap="nowrap",
+                        mb=5,
+                    ),
+                    html.Div(
+                        html.Div(
+                            className="scout-pct-fill",
+                            style={"width": f"{max(6.0, pct_w):.1f}%", "backgroundColor": color},
+                        ),
+                        className="scout-pct-track",
+                        style={"width": "100%"},
+                    ),
+                ]
+            )
+        )
+    tape_strip = dmc.Box(tape_cells, className="tl-tape-strip")
+
+    stats_matrix_ui = html.Div([tape_strip, table_tabs, executive_verdict])
 
     # 5. Concise Candidate Cards (clean identity + 4 key stats, no repeated pill clutter)
     profile_cards = []
@@ -776,7 +830,9 @@ def update_comparison_views(selected_names, metric_mode="per90", show_deltas=Tru
                                     dmc.Badge("BASELINE" if i == 0 else f"#{i+1}", color="lime" if i == 0 else "gray", variant="light", size="xs", style={"flexShrink": 0}),
                                 ], gap="xs", align="center", wrap="wrap"),
                                 dmc.Group([
+                                    render_subrole_pitch_svg(p.get("SubRole", p["Pos"]), width=32, height=20),
                                     position_badge(p["Pos"], p.get("SubRole", p["Pos"])),
+                                    render_league_pill(p.get("Comp_Clean", "")),
                                     dmc.Text(
                                         f"{p['Squad']} · Age {p['Age']} · {int(p.get('Min', 0)):,}m",
                                         size="12px",

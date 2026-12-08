@@ -89,9 +89,18 @@ def run_e2e_browser_check():
             page.wait_for_timeout(600)
             assert "/player-profile" in page.url or "/player-explorer" in page.url
 
-            # 2. Player Profile URL sync + rich selector hydration + portrait lightbox
+            # 1b. Home interactive Spotlight Switcher
+            page.goto(base_url + "/", wait_until="networkidle")
+            page.wait_for_timeout(400)
+            page.locator("label", has_text="Finisher").click()
+            page.wait_for_timeout(450)
+            assert "CLINICAL FINISHER" in page.inner_text(".tl-spotlight--broadcast").upper()
+
+            # 2. Player Profile URL sync + rich selector hydration + portrait lightbox + Pitch Zone Map
             page.goto(base_url + "/player-profile?player=Bukayo%20Saka", wait_until="networkidle")
             page.wait_for_timeout(600)
+            assert page.locator(".tl-pitch-map").count() == 1
+            assert page.locator(".tl-pitch-zone__cell").count() == 5
             page.locator("button.tl-hero-stage-btn").click()
             page.wait_for_selector("#profile-portrait-modal-body img", state="visible", timeout=5000)
             page.keyboard.press("Escape")
@@ -100,7 +109,22 @@ def run_e2e_browser_check():
             page.wait_for_timeout(300)
             assert "chart=radar" in page.url, f"Expected chart=radar in URL, got {page.url}"
 
-            # 3. Explorer pagination reset + clickable Matrix sort headers
+            # 3. Explorer pagination reset + clickable Matrix sort headers + Cards Compare Queue Dock
+            page.goto(base_url + "/player-explorer", wait_until="networkidle")
+            page.wait_for_timeout(600)
+            page.locator("label", has_text="Cards").click()
+            page.wait_for_timeout(500)
+            queue_btns = page.locator("button.tl-queue-compare-btn")
+            assert queue_btns.count() >= 2
+            queue_btns.nth(0).click()
+            page.wait_for_timeout(150)
+            queue_btns.nth(1).click()
+            page.wait_for_timeout(250)
+            assert page.locator(".tl-compare-dock").count() == 1
+            assert "Compare (2)" in page.inner_text(".tl-compare-dock")
+            page.locator("a.tl-dock-cta").click()
+            page.wait_for_selector(".tl-tape-strip", timeout=6000)
+
             page.goto(base_url + "/player-explorer", wait_until="networkidle")
             page.wait_for_timeout(600)
             page.locator("label", has_text="Full Matrix").click()
@@ -109,6 +133,13 @@ def run_e2e_browser_check():
             page.wait_for_timeout(600)
             cre_text = page.locator("button.scout-sort-header", has_text="CRE").inner_text()
             assert "▼" in cre_text or "▲" in cre_text, f"Expected active sort arrow on CRE, got {cre_text}"
+
+            # 3b. Shortlists 3-Column Board (Kanban) view
+            page.goto(base_url + "/shortlists", wait_until="networkidle")
+            page.wait_for_timeout(500)
+            page.locator("label", has_text="Board").click()
+            page.wait_for_timeout(450)
+            assert page.locator(".tl-kanban-col").count() == 3
 
             # 4. Mobile 390px layout smoke check
             page.set_viewport_size({"width": 390, "height": 844})
@@ -121,7 +152,7 @@ def run_e2e_browser_check():
 
         assert not console_errors, f"Console errors detected: {console_errors}"
         assert not page_errors, f"Uncaught page errors detected: {page_errors}"
-        print("PASS: Headless Chromium E2E check across all 8 routes, Ctrl+K, URL sync, Explorer sort, and 390px layout!")
+        print("PASS: Headless Chromium E2E check across all 8 routes, Spotlight, Pitch Map, Compare Dock, Board, Ctrl+K, URL sync, Explorer sort, and 390px layout!")
     finally:
         server.shutdown()
 

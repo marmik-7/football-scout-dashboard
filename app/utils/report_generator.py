@@ -32,7 +32,7 @@ from app.utils.data_loader import (
     load_data,
 )
 from app.utils.player_analysis import get_player_strengths_and_weaknesses
-from app.utils.player_portraits import PORTRAITS_DIR, get_player_portrait_url
+from app.utils.player_portraits import PORTRAITS_DIR, get_player_portrait_url, get_player_image_metadata
 from app.utils.similarity import find_similar_players, summarize_match_pair
 from app.utils.styling import ATTRIBUTE_COLUMNS, POSITION_NAMES
 
@@ -119,10 +119,11 @@ def _make_portrait_png(player_row: pd.Series, out_path: str) -> None:
     target_w, target_h = 240, 300
     unique_id = str(player_row.get("Player_Unique", player_row.get("Player", "")))
     url = get_player_portrait_url(unique_id)
+    meta = get_player_image_metadata(unique_id) or {}
 
     loaded_img = None
-    if url and url.startswith("/assets/portraits/") and not url.endswith(".svg"):
-        fname = url.split("/assets/portraits/")[-1]
+    if url and url.startswith("/assets/players/") and not url.endswith(".svg"):
+        fname = url.split("/assets/players/")[-1]
         fpath = os.path.join(PORTRAITS_DIR, fname)
         if os.path.exists(fpath):
             try:
@@ -132,13 +133,15 @@ def _make_portrait_png(player_row: pd.Series, out_path: str) -> None:
 
     canvas = Image.new("RGB", (target_w, target_h), (242, 245, 240))
     if loaded_img is not None:
-        # Fit-cover crop to 4:5 keeping top/center framing
+        # Focal-aware fit-cover crop to 4:5 keeping head/shoulders centered
         iw, ih = loaded_img.size
         scale = max(target_w / iw, target_h / ih)
         nw, nh = int(round(iw * scale)), int(round(ih * scale))
         resized = loaded_img.resize((nw, nh), Image.Resampling.LANCZOS)
-        left = max(0, (nw - target_w) // 2)
-        top = max(0, min(nh - target_h, int((nh - target_h) * 0.18)))
+        fx = float(meta.get("focal_x", 50)) / 100.0
+        fy = float(meta.get("focal_y", 20)) / 100.0
+        left = max(0, min(nw - target_w, int((nw - target_w) * fx)))
+        top = max(0, min(nh - target_h, int((nh - target_h) * fy)))
         cropped = resized.crop((left, top, left + target_w, top + target_h))
         if cropped.mode == "RGBA":
             bg = Image.new("RGB", (target_w, target_h), (242, 245, 240))
@@ -172,19 +175,19 @@ def _make_portrait_png(player_row: pd.Series, out_path: str) -> None:
 def _render_pizza_png(player_row: pd.Series, out_path: str) -> None:
     """Renders the exact 12-wedge TOUCHLINE percentile pizza chart on a light print canvas."""
     domains = [
-        ("Attacking", "#5A8A14", [
+        ("Attacking", "#D96B4F", [
             ("Goals / 90", "Gls_per90_pct"),
             ("NP xG / 90", "npxG_per90_pct"),
             ("Shot Quality", "npxG/Sh_pct"),
             ("Finishing\n(G-xG)", "G-xG_pct"),
         ]),
-        ("Creation", "#0284C7", [
+        ("Creation", "#159970", [
             ("xAssists / 90", "xA_per90_pct"),
             ("Key Passes\n/ 90", "KP_per90_pct"),
             ("Prog Passes\n/ 90", "PrgP_per90_pct"),
             ("Prog Carries\n/ 90", "PrgC_per90_pct"),
         ]),
-        ("Defending (pAdj)", "#D97706", [
+        ("Defending (pAdj)", "#5A8A14", [
             ("pAdj Tackles\n/ 90", "Tkl_pAdj_per90_pct"),
             ("pAdj Int.\n/ 90", "Int_pAdj_per90_pct"),
             ("pAdj Clear.\n/ 90", "Clr_pAdj_per90_pct"),
@@ -223,9 +226,11 @@ def _render_pizza_png(player_row: pd.Series, out_path: str) -> None:
     # Percentile wedges
     bars = ax.bar(angles, values, width=width, bottom=0, color=colors, alpha=0.88, edgecolor="#FFFFFF", linewidth=1.2, zorder=3)
 
-    # Center editorial hub
-    hub = plt.Circle((0, 0), 18, transform=ax.transData._b, color="#FFFFFF", zorder=4)
+    # Center editorial hub with mean percentile
+    hub = plt.Circle((0, 0), 18, transform=ax.transData._b, color="#141814", zorder=4)
     ax.add_artist(hub)
+    mean_pct = float(np.mean(values)) if values else 50.0
+    ax.text(0, -18, f"{mean_pct:.0f}", ha="center", va="center", fontsize=8.5, fontweight="bold", color="#B8F34A", zorder=5)
 
     ax.set_xticks(angles)
     ax.set_xticklabels(labels, fontsize=7.0, fontweight="normal", color="#1E2420")
@@ -241,9 +246,9 @@ def _render_pizza_png(player_row: pd.Series, out_path: str) -> None:
     # Compact legend at bottom
     from matplotlib.patches import Patch
     legend_handles = [
-        Patch(facecolor="#5A8A14", label="Attacking"),
-        Patch(facecolor="#0284C7", label="Creation"),
-        Patch(facecolor="#D97706", label="Defending (pAdj)"),
+        Patch(facecolor="#D96B4F", label="Attacking"),
+        Patch(facecolor="#159970", label="Creation"),
+        Patch(facecolor="#5A8A14", label="Defending (pAdj)"),
     ]
     ax.legend(
         handles=legend_handles,
@@ -407,27 +412,29 @@ body {
     padding: 0;
 }
 .brand-bar {
-    border-bottom: 2px solid #84CC16;
-    padding-bottom: 6pt;
+    background-color: #141814;
+    border-bottom: 3px solid #B8F34A;
+    padding: 9pt 12pt;
     margin-bottom: 10pt;
+    border-radius: 4pt;
 }
 .brand-kicker {
     font-size: 7.5pt;
     font-weight: bold;
     letter-spacing: 1.2pt;
-    color: #4D7C0F;
+    color: #B8F34A;
     text-transform: uppercase;
 }
 .doc-title {
     font-family: Times, Georgia, serif;
     font-size: 20pt;
     font-weight: bold;
-    color: #111512;
+    color: #F0F2EB;
     margin: 2pt 0 2pt 0;
 }
 .doc-sub {
     font-size: 8.5pt;
-    color: #5C635E;
+    color: #CDD4C9;
 }
 .section-h {
     font-size: 8pt;
@@ -565,8 +572,8 @@ def build_player_scouting_report_pdf(player_name: str) -> bytes:
     mp = _fmt_num(_safe_float(row, "MP"), "{:.0f}")
     mins = _fmt_num(_safe_float(row, "Min"), "{:,.0f}")
     mins_val = _safe_float(row, "Min", 0.0) or 0.0
-    n90s = _fmt_num(_safe_float(row, "90s"), "{:.1f}")
-    cluster_id = int(_safe_float(row, "Cluster", 0) or 0)
+    n90s = f"{mins_val / 90.0:.1f}" if mins_val > 0 else "0.0"
+    cluster_id = int(_safe_float(row, "PlayingStyle_Cluster", _safe_float(row, "Cluster", 0)) or 0)
     cluster_info = get_cluster_profile(pos_code, cluster_id)
     cluster_name = cluster_info.get("name", f"Profile {cluster_id}")
 
@@ -744,7 +751,7 @@ def build_player_scouting_report_pdf(player_name: str) -> bytes:
         <div class='page-break'></div>
         <div class='brand-bar'>
             <div class='brand-kicker'>TOUCHLINE &bull; PERFORMANCE BREAKDOWN</div>
-            <div style='font-family:Times,Georgia,serif;font-size:14pt;font-weight:bold;color:#111512;'>{_esc(p_name)} &mdash; Statistical Profile ({_esc(pos_code)} Cohort)</div>
+            <div style='font-family:Times,Georgia,serif;font-size:14pt;font-weight:bold;color:#F0F2EB;'>{_esc(p_name)} &mdash; Statistical Profile ({_esc(pos_code)} Cohort)</div>
         </div>
 
         {paired_cats_html}
@@ -799,11 +806,12 @@ def build_comparison_report_pdf(player_names: list[str], metric_mode: str = "per
 
         def _card_rows(r: pd.Series) -> str:
             pos_c = str(r.get("Pos", "N/A"))
+            r_n90 = f"{(_safe_float(r, 'Min', 0.0) or 0.0) / 90.0:.1f}"
             return (
                 f"<tr><td class='muted'>Club</td><td class='num'>{_esc(r.get('Squad', 'N/A'))}</td></tr>"
                 f"<tr><td class='muted'>League</td><td class='num'>{_esc(clean_competition_name(r.get('Comp', 'N/A')))}</td></tr>"
                 f"<tr><td class='muted'>Pos / Age</td><td class='num'>{_esc(POSITION_NAMES.get(pos_c, pos_c))} &bull; {_esc(_fmt_num(_safe_float(r, 'Age'), '{:.0f}'))} yrs</td></tr>"
-                f"<tr><td class='muted'>Minutes</td><td class='num'>{_esc(_fmt_num(_safe_float(r, 'Min'), '{:,.0f}'))} ({_esc(_fmt_num(_safe_float(r, '90s'), '{:.1f}'))} 90s)</td></tr>"
+                f"<tr><td class='muted'>Minutes</td><td class='num'>{_esc(_fmt_num(_safe_float(r, 'Min'), '{:,.0f}'))} ({_esc(r_n90)} 90s)</td></tr>"
             )
 
         # 7D Attribute summary + edges
@@ -988,7 +996,7 @@ def build_comparison_report_pdf(player_names: list[str], metric_mode: str = "per
         <div class='page-break'></div>
         <div class='brand-bar'>
             <div class='brand-kicker'>TOUCHLINE &bull; DETAILED METRIC MATRIX</div>
-            <div style='font-family:Times,Georgia,serif;font-size:14pt;font-weight:bold;color:#111512;'>{_esc(name_a)} vs {_esc(name_b)} &mdash; Category Comparison</div>
+            <div style='font-family:Times,Georgia,serif;font-size:14pt;font-weight:bold;color:#F0F2EB;'>{_esc(name_a)} vs {_esc(name_b)} &mdash; Category Comparison</div>
         </div>
 
         {cat_sections_html}

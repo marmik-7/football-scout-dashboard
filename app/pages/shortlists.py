@@ -34,6 +34,7 @@ from app.utils.styling import (
     get_percentile_tier,
 )
 from app.utils.player_portraits import render_player_visual
+from app.utils.football_visuals import render_subrole_pitch_svg, render_league_pill
 
 dash.register_page(__name__, path="/shortlists", name="Shortlists", order=7)
 
@@ -247,6 +248,7 @@ def layout():
                                         id="shortlist-view-mode",
                                         data=[
                                             {"label": "Cards", "value": "cards"},
+                                            {"label": "Board", "value": "board"},
                                             {"label": "Table", "value": "table"},
                                         ],
                                         value="cards",
@@ -769,6 +771,148 @@ def update_shortlist_view(
             card_cols.append(dmc.GridCol(card, span={"base": 12, "md": 6, "lg": 4}))
 
         return metrics_strip, dmc.Grid(card_cols, gap="md")
+
+    if view_mode == "board":
+        lanes = [
+            ("A-List Target", "A-List Target", "#B8F34A", ("A-List Target",)),
+            ("Primary Alternative", "Primary Alternative", "#6CD4A0", ("Primary Alternative",)),
+            ("Monitor / Development", "Monitor & U23 Watch", "#D9A441", ("Monitor / Development", "Watchlist / Monitor", "U23 Development")),
+        ]
+        board_cols = []
+        for _lane_key, lane_title, lane_hex, match_tiers in lanes:
+            lane_items = [(it, pr) for it, pr in enriched if it.get("tier", "A-List Target") in match_tiers]
+            lane_cards = []
+            for item, p_row in lane_items:
+                p_name = item.get("player", p_row.get("Player", "Unknown"))
+                p_unique = p_row.get("Player_Unique", p_name)
+                notes = item.get("notes", "")
+                pos = p_row.get("Pos", "MF")
+                subrole = p_row.get("SubRole", "Specialist")
+                top_attr, top_pct = _top_dimension(p_row)
+                pct_color = get_percentile_tier(top_pct)["bar_color"]
+                lane_cards.append(
+                    dmc.Box(
+                        [
+                            dmc.Group(
+                                [
+                                    render_player_visual(p_unique, pos=pos, ring_color=lane_hex, width=42, height=52, aspect="4:5", radius=5),
+                                    dmc.Box(
+                                        [
+                                            dmc.Anchor(
+                                                p_name,
+                                                href=f"/player-profile?player={quote(p_name)}",
+                                                size="sm",
+                                                fw=700,
+                                                c=TEXT,
+                                                underline="hover",
+                                                truncate="end",
+                                            ),
+                                            dmc.Group(
+                                                [
+                                                    render_subrole_pitch_svg(subrole, width=26, height=16, show_tooltip=False),
+                                                    dmc.Text(f"{p_row.get('Squad', '')} · Age {int(p_row.get('Age', 0))}", size="11px", c=MUTED, truncate="end"),
+                                                ],
+                                                gap=5,
+                                                align="center",
+                                                wrap="nowrap",
+                                                mt=2,
+                                            ),
+                                            dmc.Text(
+                                                f"{top_attr} · {top_pct:.0f}th pct",
+                                                size="11px",
+                                                fw=700,
+                                                c=pct_color,
+                                                mt=3,
+                                                style={"fontVariantNumeric": "tabular-nums"},
+                                            ),
+                                        ],
+                                        style={"flex": 1, "minWidth": 0},
+                                    ),
+                                    dmc.Button(
+                                        "×",
+                                        id={"type": "shortlist-remove-btn", "index": p_name},
+                                        size="compact-xs",
+                                        variant="subtle",
+                                        color="red",
+                                    ),
+                                ],
+                                gap="xs",
+                                align="flex-start",
+                                wrap="nowrap",
+                                mb=6,
+                            ),
+                            dmc.Text(notes or "No scouting note yet.", size="11.5px", c=MUTED, lineClamp=2, mb="xs"),
+                            dmc.Group(
+                                [
+                                    render_dossier_action_link(f"/player-profile?player={quote(p_name)}", label="Profile →"),
+                                    dmc.Group(
+                                        [
+                                            dmc.Button(
+                                                "Edit",
+                                                id={"type": "shortlist-edit-btn", "index": p_name},
+                                                size="compact-xs",
+                                                variant="default",
+                                                style={"borderColor": BORDER, "backgroundColor": ELEVATED, "color": TEXT},
+                                            ),
+                                            dmc.Button(
+                                                "PDF",
+                                                id={"type": "shortlist-report-btn", "index": p_name},
+                                                size="compact-xs",
+                                                variant="outline",
+                                                color="lime",
+                                            ),
+                                        ],
+                                        gap=5,
+                                    ),
+                                ],
+                                justify="space-between",
+                                align="center",
+                            ),
+                        ],
+                        className="tl-card",
+                        p="sm",
+                    )
+                )
+
+            board_cols.append(
+                dmc.GridCol(
+                    dmc.Box(
+                        [
+                            dmc.Group(
+                                [
+                                    dmc.Group(
+                                        [
+                                            dmc.Box(style={"width": "8px", "height": "8px", "borderRadius": "50%", "backgroundColor": lane_hex}),
+                                            dmc.Text(lane_title, size="xs", fw=700, c=TEXT),
+                                        ],
+                                        gap=6,
+                                    ),
+                                    dmc.Badge(str(len(lane_items)), size="xs", variant="light", color="gray"),
+                                ],
+                                justify="space-between",
+                                pb="xs",
+                                style={"borderBottom": f"2px solid {lane_hex}"},
+                            ),
+                            *(
+                                lane_cards
+                                if lane_cards
+                                else [
+                                    dmc.Text(
+                                        "No targets in this tier.",
+                                        size="xs",
+                                        c=MUTED,
+                                        ta="center",
+                                        py="lg",
+                                    )
+                                ]
+                            ),
+                        ],
+                        className="tl-kanban-col",
+                    ),
+                    span={"base": 12, "lg": 4},
+                )
+            )
+        return metrics_strip, dmc.Grid(board_cols, gap="md", align="stretch")
 
     # TABLE VIEW
     thead = dmc.TableThead(

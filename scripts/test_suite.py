@@ -724,8 +724,65 @@ def run_full_scout_test_suite():
     assert "tl-hero-kpi-strip" in _ser(prof_broadcast[0])
     print("PASS: Test 18 — Focal-Aware Portrait Framing & Monogram Fallbacks")
 
+    # --------------------------------------------------
+    # TEST 19: Football SVG Visuals, Spotlight Switcher, PCA Cues & Board View
+    # --------------------------------------------------
+    print("\n=== TEST 19: Football SVG Visuals, Spotlight Switcher, PCA Cues & Board View ===")
+    from app.utils.football_visuals import (
+        render_subrole_pitch_svg,
+        render_league_pill,
+        render_pitch_zone_heatmap,
+    )
+
+    sub_svg = _ser(render_subrole_pitch_svg("Attacking Midfielder"))
+    assert "tl-role-pitch-svg" in sub_svg and "data:image/svg+xml;base64," in sub_svg
+
+    lg_pill = _ser(render_league_pill("Premier League"))
+    assert "tl-league-pill" in lg_pill and "Premier League" in lg_pill
+
+    pitch_map = _ser(render_pitch_zone_heatmap([("Def Pen", 10, "#5A6559"), ("Att Pen", 90, "#B8F34A")], 100.0))
+    assert "tl-pitch-map" in pitch_map and "tl-pitch-zone__cell" in pitch_map
+
+    # Home spotlight switcher (4 archetypes)
+    for role_key in ("creator", "finisher", "progressor", "anchor"):
+        sp_ui = _ser(overview.update_overview_spotlight(role_key))
+        assert "tl-spotlight--broadcast" in sp_ui
+
+    # Pizza compact mode (show_legend=False) + hub annotation
+    compact_pizza = build_pizza_chart(get_player_by_name("Florian Wirtz"), height=276, show_legend=False)
+    assert compact_pizza.layout.showlegend is False
+    assert len(compact_pizza.layout.annotations) >= 1
+
+    # PCA covariance shapes + empirical axis loading summary
+    pca_shapes_fig = build_pca_cluster_scatter(df_all, pos="FW")
+    assert len(pca_shapes_fig.layout.shapes) >= 4
+    pca_loading_note = _ser(playing_styles.render_located_player_banner("NONE", "FW"))
+    assert "Empirical Axis Correlations" in pca_loading_note
+
+    # Comparison Tale of the Tape
+    _, _, _, cmp_tape_tbl, _ = player_comparison.update_comparison_views(["Erling Haaland", "Kylian Mbappé"])
+    assert "tl-tape-strip" in _ser(cmp_tape_tbl) and "/7 leads" in _ser(cmp_tape_tbl)
+
+    # Shortlists Kanban Board view
+    _, sl_board = shortlists.update_shortlist_view(
+        shortlist_data=test_shortlist,
+        search="",
+        filter_tier="ALL",
+        filter_pos="ALL",
+        filter_subrole="ALL",
+        view_mode="board",
+    )
+    sl_board_str = _ser(sl_board)
+    assert "tl-kanban-col" in sl_board_str and "Monitor & U23 Watch" in sl_board_str
+
+    # PDF Report authoritative multi-club 90s (Marco Asensio -> 15.1, not 8.3)
+    asensio_pdf = build_player_scouting_report_pdf("Marco Asensio")
+    asensio_text = "\n".join(pg.get_text() for pg in pymupdf.open(stream=asensio_pdf, filetype="pdf"))
+    assert "15.1 90s" in asensio_text
+    print("PASS: Test 19 — Football SVG Visuals, Spotlight Switcher, PCA Cues & Board View")
+
     print("\n========================================================")
-    print("ALL 18 UNIT AND INTEGRATION TEST SUITES PASSED PERFECTLY!")
+    print("ALL 19 UNIT AND INTEGRATION TEST SUITES PASSED PERFECTLY!")
     print("========================================================")
 
 

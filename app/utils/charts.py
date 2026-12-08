@@ -1,3 +1,5 @@
+import math
+import numpy as np
 import plotly.graph_objects as go
 import pandas as pd
 
@@ -76,7 +78,7 @@ def build_radar_chart(players, include_position_avg=False, position_avg_scores=N
         ]
         values_closed = values + [values[0]]
         player_label = p.get("Player_Unique", p.get("Player", f"Player {i+1}"))
-        fill_opacity = 0.06 if multi_player else 0.16
+        fill_opacity = 0.08 if multi_player else 0.18
 
         fig.add_trace(
             go.Scatterpolar(
@@ -85,8 +87,8 @@ def build_radar_chart(players, include_position_avg=False, position_avg_scores=N
                 mode="lines+markers",
                 fill="toself",
                 name=player_label,
-                line=dict(color=color, width=2.4),
-                marker=dict(color=color, size=5.5, line=dict(color=tokens["pin_fill"], width=1)),
+                line=dict(color=color, width=2.5),
+                marker=dict(color=color, size=6.5, line=dict(color=tokens["pin_fill"], width=1.2)),
                 fillcolor=f"rgba({int(color[1:3], 16)}, {int(color[3:5], 16)}, {int(color[5:7], 16)}, {fill_opacity})",
                 hovertemplate=f"<b>{player_label}</b><br>%{{theta}}: <b>%{{r:.1f}}th pct</b><extra></extra>",
             )
@@ -128,7 +130,7 @@ def build_radar_chart(players, include_position_avg=False, position_avg_scores=N
     return fig
 
 
-def build_pizza_chart(player, height=420, theme="dark"):
+def build_pizza_chart(player, height=420, theme="dark", show_legend=True):
     """
     Builds a StatsBomb-style 12-slice percentile pizza chart (polar bar chart) with an editorial hub hole.
     Preserves 3 domain traces and 12 radial wedges cleanly.
@@ -223,19 +225,40 @@ def build_pizza_chart(player, height=420, theme="dark"):
                 width=[26.5] * len(g_radii),
                 marker_color=group["color"],
                 marker_line_color=wedge_border,
-                marker_line_width=1.4,
-                opacity=0.90,
+                marker_line_width=1.8,
+                opacity=0.92,
                 name=dom_name,
                 hovertext=g_hover,
                 hoverinfo="text",
             )
         )
 
+    all_slice_vals = [v for tr in fig.data for v in (tr.r or [])]
+    mean_pct = (sum(all_slice_vals) / len(all_slice_vals)) if all_slice_vals else 50.0
+    t_margin = 26 if not show_legend else 30
+    b_margin = 26 if not show_legend else 60
+    l_margin = 54 if not show_legend else 76
+    r_margin = 54 if not show_legend else 76
+    hub_y = (float(height) + b_margin - t_margin) / (2.0 * max(1.0, float(height)))
+
     fig = style_figure(fig, height=height, theme=theme)
+    fig.add_annotation(
+        text=f"<b>{mean_pct:.0f}</b><br><span style='font-size:8px;color:{muted_color}'>AVG</span>",
+        x=0.5,
+        y=hub_y,
+        xref="paper",
+        yref="paper",
+        xanchor="center",
+        yanchor="middle",
+        showarrow=False,
+        align="center",
+        font=dict(color=text_color, size=12, family="'JetBrains Mono', Inter, sans-serif"),
+    )
     fig.update_layout(
         autosize=True,
+        showlegend=show_legend,
         polar=dict(
-            hole=0.14,
+            hole=0.22,
             bgcolor="rgba(0, 0, 0, 0)",
             radialaxis=dict(
                 visible=True,
@@ -243,7 +266,7 @@ def build_pizza_chart(player, height=420, theme="dark"):
                 dtick=25,
                 angle=75,
                 tickangle=0,
-                tickfont=dict(color=muted_color, size=10),
+                tickfont=dict(color=muted_color, size=9),
                 gridcolor=grid_color,
                 linecolor=line_color,
             ),
@@ -251,7 +274,7 @@ def build_pizza_chart(player, height=420, theme="dark"):
                 tickmode="array",
                 tickvals=angles,
                 ticktext=labels,
-                tickfont=dict(color=text_color, size=11.5, weight=600),
+                tickfont=dict(color=text_color, size=10.5 if not show_legend else 11.5, weight=600),
                 rotation=90,
                 direction="clockwise",
                 gridcolor=grid_color,
@@ -261,12 +284,12 @@ def build_pizza_chart(player, height=420, theme="dark"):
         legend=dict(
             orientation="h",
             yanchor="top",
-            y=-0.12,
+            y=-0.11,
             xanchor="center",
             x=0.5,
             font=dict(color=text_color, size=11.5),
         ),
-        margin=dict(l=76, r=76, t=34, b=64),
+        margin=dict(l=l_margin, r=r_margin, t=t_margin, b=b_margin),
     )
     return fig
 
@@ -369,6 +392,7 @@ def build_pca_cluster_scatter(
 
     fig = go.Figure()
     clusters = sorted(pos_df["PlayingStyle_Cluster"].unique())
+    ellipse_shapes = []
 
     for c in clusters:
         cluster_df = pos_df[pos_df["PlayingStyle_Cluster"] == c]
@@ -376,8 +400,36 @@ def build_pca_cluster_scatter(
         style_name = cluster_df["PlayingStyle_Name"].iloc[0] if not cluster_df.empty else f"Cluster {c}"
 
         is_dimmed = selected_cluster != "ALL" and str(selected_cluster) != str(c)
-        opacity = 0.14 if is_dimmed else 0.86
+        opacity = 0.14 if is_dimmed else 0.88
         size = 6.5 if is_dimmed else 9.5
+
+        if len(cluster_df) >= 6:
+            pts = cluster_df[["PC1", "PC2"]].to_numpy(dtype=float)
+            mean = pts.mean(axis=0)
+            cov = np.cov(pts, rowvar=False)
+            eigvals, eigvecs = np.linalg.eigh(cov)
+            order = np.argsort(eigvals)[::-1]
+            eigvals = np.maximum(eigvals[order], 1e-4)
+            eigvecs = eigvecs[:, order]
+            rx, ry = 1.45 * np.sqrt(eigvals[0]), 1.45 * np.sqrt(eigvals[1])
+            thetas = np.linspace(0, 2 * math.pi, 36, endpoint=False)
+            circle = np.stack([rx * np.cos(thetas), ry * np.sin(thetas)], axis=0)
+            poly = (eigvecs @ circle).T + mean
+            path_cmds = [f"M {poly[0, 0]:.3f},{poly[0, 1]:.3f}"] + [
+                f"L {px:.3f},{py:.3f}" for px, py in poly[1:]
+            ] + ["Z"]
+            r_c, g_c, b_c = int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16)
+            fill_a = 0.02 if is_dimmed else 0.08
+            line_a = 0.10 if is_dimmed else 0.34
+            ellipse_shapes.append(
+                dict(
+                    type="path",
+                    path=" ".join(path_cmds),
+                    fillcolor=f"rgba({r_c}, {g_c}, {b_c}, {fill_a})",
+                    line=dict(color=f"rgba({r_c}, {g_c}, {b_c}, {line_a})", width=1.2, dash="dot"),
+                    layer="below",
+                )
+            )
 
         fig.add_trace(
             go.Scatter(
@@ -389,7 +441,7 @@ def build_pca_cluster_scatter(
                     color=color,
                     size=size,
                     opacity=opacity,
-                    line=dict(color="#FFFFFF" if is_light else "#101310", width=0.7),
+                    line=dict(color="#FFFFFF" if is_light else "#101310", width=0.8),
                 ),
                 text=cluster_df["Hover_Text"],
                 customdata=list(zip(cluster_df["Player_Unique"].tolist(), cluster_df["Player"].tolist())),
@@ -410,7 +462,7 @@ def build_pca_cluster_scatter(
                     marker=dict(
                         symbol="circle",
                         color=halo_color,
-                        size=28,
+                        size=30,
                         line=dict(color=pin_accent, width=2),
                     ),
                     hoverinfo="skip",
@@ -421,7 +473,7 @@ def build_pca_cluster_scatter(
                 go.Scatter(
                     x=[p_row["PC1"]],
                     y=[p_row["PC2"]],
-                    mode="markers+text",
+                    mode="markers",
                     name=f"Locator: {p_row['Player']}",
                     marker=dict(
                         symbol="diamond",
@@ -429,9 +481,6 @@ def build_pca_cluster_scatter(
                         size=13,
                         line=dict(color=pin_accent, width=2.5),
                     ),
-                    text=[f"  <b>{p_row['Player']}</b>"],
-                    textposition="top right",
-                    textfont=dict(color=text_color, size=11.5, family="'Twemoji Country Flags', Inter, sans-serif"),
                     hoverinfo="text",
                     hovertext=(
                         f"<b>LOCATED CANDIDATE: {p_row['Player']}</b><br>"
@@ -464,6 +513,38 @@ def build_pca_cluster_scatter(
     fig = style_figure(fig, height=height, theme=theme)
     fig.add_vline(x=0, line_dash="dot", line_color=zeroline_color, line_width=1)
     fig.add_hline(y=0, line_dash="dot", line_color=zeroline_color, line_width=1)
+    for shp in ellipse_shapes:
+        fig.add_shape(**shp)
+
+    # Empirical Pearson correlation pole hints (computed live on cohort scores)
+    attr_items = list(ATTRIBUTE_COLUMNS.items())
+    if len(pos_df) >= 10:
+        pc1_corrs = [(lbl, float(pos_df[col].corr(pos_df["PC1"]))) for lbl, col in attr_items if col in pos_df.columns]
+        pc2_corrs = [(lbl, float(pos_df[col].corr(pos_df["PC2"]))) for lbl, col in attr_items if col in pos_df.columns]
+        pc1_pos = [f"{lbl} ({r:+.2f})" for lbl, r in sorted(pc1_corrs, key=lambda x: x[1], reverse=True) if r >= 0.45][:2]
+        pc1_neg = [f"{lbl} ({r:+.2f})" for lbl, r in sorted(pc1_corrs, key=lambda x: x[1]) if r <= -0.45][:1]
+        pc2_pos = [f"{lbl} ({r:+.2f})" for lbl, r in sorted(pc2_corrs, key=lambda x: x[1], reverse=True) if r >= 0.45][:2]
+        if pc1_pos:
+            fig.add_annotation(
+                text=f"+PC1 → {', '.join(pc1_pos)}",
+                x=0.99, y=0.02, xref="paper", yref="paper",
+                xanchor="right", yanchor="bottom", showarrow=False,
+                font=dict(color=muted_color, size=9.5, family="'JetBrains Mono', Inter, sans-serif"),
+            )
+        if pc1_neg:
+            fig.add_annotation(
+                text=f"← -PC1: {', '.join(pc1_neg)}",
+                x=0.01, y=0.02, xref="paper", yref="paper",
+                xanchor="left", yanchor="bottom", showarrow=False,
+                font=dict(color=muted_color, size=9.5, family="'JetBrains Mono', Inter, sans-serif"),
+            )
+        if pc2_pos:
+            fig.add_annotation(
+                text=f"↑ +PC2: {', '.join(pc2_pos)}",
+                x=0.01, y=0.99, xref="paper", yref="paper",
+                xanchor="left", yanchor="top", showarrow=False,
+                font=dict(color=muted_color, size=9.5, family="'JetBrains Mono', Inter, sans-serif"),
+            )
 
     fig.update_layout(
         autosize=True,

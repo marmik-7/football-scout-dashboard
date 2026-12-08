@@ -1,8 +1,8 @@
 # PRODUCT DESIGN SYSTEM
 
-**Stage:** Stage 1 — Inspect, Research & Plan (No Code Modified)  
-**Product Identity:** `TOUCHLINE` (pending approval)  
-**Design Posture:** Dark-first, hybrid editorial + analytical, minimal data density, refined rather than decorated.
+**Status:** Implemented — Live Dark-First UI & PDF Reporting System  
+**Product Identity:** `TOUCHLINE`  
+**Design Posture:** Dark-first obsidian charcoal + signature pitch lime, hybrid editorial + analytical, football-native SVG pitch telemetry.
 
 ---
 
@@ -64,18 +64,17 @@ Used for up to 4 players in Comparison and 4 clusters in Playing Styles:
 3. `#E5A94C` — Warm Amber (Target #2 / Cluster 2)
 4. `#C88AD8` — Soft Plum (Target #3 / Cluster 3)
 
-### 2.4 Theme Policy (Dark-First)
-- **Default & Primary Experience:** Dark-first (`#101310` canvas).
-- **Light Mode Decision (for Approval):** Recommend **locking Dark-first as the canonical product experience** (removing the header theme switcher to eliminate dual-theme contrast compromises and focus 100% craft on the dark charcoal + lime visual language), *or* retaining a refined warm-stone Light mode (`#F4F5F0` / `#FFFFFF` / `#3F6212`) only if explicitly requested.
+### 2.4 Theme Policy (Dark-First Locked)
+- **Canonical Experience:** Dark-first (`#101310` canvas) locked across Mantine (`forceColorScheme="dark"`), Plotly figures, and CSS custom properties.
 
 ---
 
 ## 3. Typography System
 
 ### 3.1 Font Stack
-- **Display / Editorial Titles:** `Instrument Serif` (or `Barlow Condensed`, pending Brand Decision) + `Inter` fallback.
+- **Display / Editorial Titles:** `Instrument Serif` + Georgia serif fallback.
 - **UI, Tables & Prose:** `Inter` (`-apple-system, BlinkMacSystemFont, sans-serif`) + `"Twemoji Country Flags"` for cross-platform flag rendering.
-- **Numerical Alignment:** `font-variant-numeric: tabular-nums` enforced on all table numbers, ranks, ages, minutes, per-90 rates, and percentiles (with optional `JetBrains Mono` for compact telemetry tags).
+- **Telemetry & Numerical Alignment:** `JetBrains Mono` for uppercase section kickers, path pills, `<kbd>` shortcut chips, and `font-variant-numeric: tabular-nums` on all table numbers, ranks, ages, minutes, per-90 rates, and percentiles.
 
 ### 3.2 Type Scale & Hierarchy
 

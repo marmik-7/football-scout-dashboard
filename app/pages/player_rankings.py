@@ -28,6 +28,7 @@ from app.utils.styling import (
     render_dossier_action_link,
 )
 from app.utils.player_portraits import render_player_visual
+from app.utils.football_visuals import render_subrole_pitch_svg, render_league_pill
 
 dash.register_page(__name__, path="/player-rankings", name="Leaderboards", title="Leaderboards — TOUCHLINE")
 
@@ -472,13 +473,21 @@ def update_rankings(pos, subrole, attr, comp, age_group, depth, order, squad, lo
                                             wrap="nowrap",
                                         ),
                                         dmc.Text(pr["Player"], fw=700, size="sm", c="var(--tl-text-primary)", className="scout-candidate-name", truncate="end", mt=3),
-                                        dmc.Text(
-                                            f"{pr['Squad']} · {_format_dimension_headline(pr, attr)}",
-                                            size="11px",
-                                            c="var(--tl-text-muted)",
+                                        dmc.Group(
+                                            [
+                                                render_subrole_pitch_svg(pr.get("SubRole", ""), width=28, height=18, show_tooltip=False),
+                                                dmc.Text(
+                                                    f"{pr['Squad']} · {_format_dimension_headline(pr, attr)}",
+                                                    size="11px",
+                                                    c="var(--tl-text-muted)",
+                                                    truncate="end",
+                                                    style={"fontVariantNumeric": "tabular-nums", "flex": 1, "minWidth": 0},
+                                                ),
+                                            ],
+                                            gap=6,
+                                            align="center",
+                                            wrap="nowrap",
                                             mt=2,
-                                            truncate="end",
-                                            style={"fontVariantNumeric": "tabular-nums"},
                                         ),
                                     ],
                                     style={"minWidth": 0, "flex": 1},
@@ -490,6 +499,7 @@ def update_rankings(pos, subrole, attr, comp, age_group, depth, order, squad, lo
                         ),
                         className="tl-card tl-card-interactive",
                         p="xs",
+                        style={"borderTop": f"2px solid {accent_hex}", "height": "100%"},
                     ),
                     href=p_url,
                     style={"textDecoration": "none", "color": "inherit", "display": "block"},
@@ -692,7 +702,23 @@ def update_rankings(pos, subrole, attr, comp, age_group, depth, order, squad, lo
                     dmc.TableTd(dmc.Text(f"{int(mins):,}m", size="xs", c="dimmed", style={"fontVariantNumeric": "tabular-nums"})),
                     render_percentile_cell(target_score, show_bar=True),
                     *extra_cells,
-                    dmc.TableTd(render_dossier_action_link(profile_url), style={"textAlign": "center"}),
+                    dmc.TableTd(
+                        dmc.Group(
+                            [
+                                html.Button(
+                                    html.Span("+ Compare", className="tl-queue-label"),
+                                    type="button",
+                                    className="tl-queue-compare-btn",
+                                    **{"data-compare-player": str(r["Player_Unique"])},
+                                ),
+                                render_dossier_action_link(profile_url),
+                            ],
+                            gap=6,
+                            justify="center",
+                            wrap="nowrap",
+                        ),
+                        style={"textAlign": "center"},
+                    ),
                 ])
             )
 

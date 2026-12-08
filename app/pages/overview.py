@@ -20,6 +20,8 @@ from app.utils.player_portraits import (
     get_player_portrait_url,
     PLACEHOLDER_URL,
 )
+from app.utils.charts import build_pizza_chart
+from app.utils.football_visuals import render_subrole_pitch_svg, render_league_pill
 
 dash.register_page(__name__, path="/", name="Home", title="TOUCHLINE — Football Intelligence & Player Discovery")
 
@@ -85,7 +87,25 @@ def _pick_spotlight_players(data_df):
     ]
 
 
-def _build_featured_spotlight(player):
+_FEATURED_BASE, _SEASONAL_BASE = _pick_spotlight_players(df)
+_SPOTLIGHT_MAP = {
+    "creator": ("CREATIVE MAESTRO", _FEATURED_BASE),
+    "finisher": ("CLINICAL FINISHER", _SEASONAL_BASE[0][1]),
+    "progressor": ("DEEP PROGRESSOR", _SEASONAL_BASE[1][1]),
+    "anchor": ("DEFENSIVE ANCHOR", _SEASONAL_BASE[2][1]),
+}
+
+
+def _ordinal(val: float) -> str:
+    n = int(round(val))
+    if 11 <= (n % 100) <= 13:
+        suf = "th"
+    else:
+        suf = {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suf}"
+
+
+def _build_featured_spotlight(player, role_label="FEATURED PLAYER SPOTLIGHT"):
     uid = player["Player_Unique"]
     name = player["Player"]
     club = player["Squad"]
@@ -105,94 +125,133 @@ def _build_featured_spotlight(player):
     top_3 = scores[:3]
 
     pos_accent = {"DF": "#6EC4DB", "MF": "#B8F34A", "FW": "#E5A94C"}.get(str(pos).upper(), "#B8F34A")
+    mini_pizza = build_pizza_chart(player, height=276, theme="dark", show_legend=False)
+
     return dmc.Box(
         [
-            dmc.Box(
+            dmc.Grid(
                 [
-                    html.Div(
-                        render_hero_stage(uid, pos=pos, club=club, width=235, height=300),
-                        className="tl-hero-stage-col",
+                    dmc.GridCol(
+                        dmc.Box(
+                            [
+                                html.Div(
+                                    render_hero_stage(uid, pos=pos, club=club, width=220, height=285),
+                                    className="tl-hero-stage-col",
+                                ),
+                                dmc.Box(
+                                    [
+                                        dmc.Group(
+                                            [
+                                                dmc.Text(role_label, className="scout-section-kicker", style={"color": "var(--tl-accent)"}),
+                                                render_league_pill(comp),
+                                            ],
+                                            gap="xs",
+                                            align="center",
+                                            mb=4,
+                                        ),
+                                        dmc.Title(
+                                            name,
+                                            order=2,
+                                            className="tl-display-title",
+                                            style={"fontSize": "clamp(30px, 3vw, 42px)"},
+                                            mb=8,
+                                        ),
+                                        dmc.Group(
+                                            [
+                                                render_subrole_pitch_svg(subrole, width=38, height=24),
+                                                position_badge(pos, subrole, size="sm"),
+                                                dmc.Badge(style_name, color="lime", variant="light", size="sm"),
+                                            ],
+                                            gap="xs",
+                                            align="center",
+                                            mb="md",
+                                        ),
+                                        dmc.Text(
+                                            f"{club} · {nation} · {mins:,} minutes ({mins / 90.0:.1f} × 90s). "
+                                            f"Ranks in the {_ordinal(top_3[0][1])} percentile for {top_3[0][0]} and "
+                                            f"{_ordinal(top_3[1][1])} percentile for {top_3[1][0]} among Big 5 {pos_name}.",
+                                            size="13.5px",
+                                            c="var(--tl-text-secondary)",
+                                            mb="md",
+                                            style={"lineHeight": 1.55, "maxWidth": "56ch"},
+                                        ),
+                                        dmc.Group(
+                                            [
+                                                dmc.Box(
+                                                    [
+                                                        dmc.Text(dim.upper(), className="scout-section-kicker"),
+                                                        dmc.Text(
+                                                            f"{_ordinal(val)} pct",
+                                                            size="15px",
+                                                            fw=700,
+                                                            c="var(--tl-accent)" if val >= 90 else "var(--tl-text-primary)",
+                                                            style={"fontVariantNumeric": "tabular-nums"},
+                                                        ),
+                                                    ],
+                                                    px="md",
+                                                    py=7,
+                                                    style={
+                                                        "backgroundColor": "var(--tl-surface-secondary)",
+                                                        "border": "1px solid var(--tl-border-subtle)",
+                                                        "borderRadius": "6px",
+                                                    },
+                                                )
+                                                for dim, val in top_3
+                                            ],
+                                            gap="xs",
+                                            wrap="wrap",
+                                            mb="sm",
+                                        ),
+                                        dmc.Group(
+                                            [
+                                                dcc.Link(
+                                                    dmc.Button("Open Profile →", size="sm", variant="filled", color="lime"),
+                                                    href=f"/player-profile?player={quote(str(uid))}",
+                                                    style={"textDecoration": "none"},
+                                                ),
+                                                dcc.Link(
+                                                    dmc.Button("Find Similar", size="sm", variant="outline", color="gray"),
+                                                    href=f"/similar-players?player={quote(str(uid))}",
+                                                    style={"textDecoration": "none"},
+                                                ),
+                                            ],
+                                            gap="sm",
+                                            align="center",
+                                            wrap="wrap",
+                                        ),
+                                    ],
+                                    className="tl-hero-identity-col",
+                                    style={"paddingBottom": "18px", "paddingTop": "8px"},
+                                ),
+                            ],
+                            className="tl-hero-top-row",
+                        ),
+                        span={"base": 12, "lg": 8},
                     ),
-                    dmc.Box(
-                        [
-                            dmc.Group(
-                                [
-                                    dmc.Text("FEATURED PLAYER SPOTLIGHT", className="scout-section-kicker", style={"color": "var(--tl-accent)"}),
-                                    dmc.Text(f"· {comp} · 2024–25", size="12px", c="var(--tl-text-muted)"),
-                                ],
-                                gap=6,
-                                mb=4,
-                            ),
-                            dmc.Title(
-                                name,
-                                order=2,
-                                className="tl-display-title",
-                                style={"fontSize": "clamp(30px, 3vw, 42px)"},
-                                mb=8,
-                            ),
-                            dmc.Group(
-                                [
-                                    position_badge(pos, pos_name, size="sm"),
-                                    dmc.Badge(subrole, color="gray", variant="outline", size="sm"),
-                                    dmc.Badge(style_name, color="lime", variant="light", size="sm"),
-                                ],
-                                gap="xs",
-                                mb="md",
-                            ),
-                            dmc.Text(
-                                f"{club} · {nation} · {mins:,} minutes ({mins / 90.0:.1f} × 90s). "
-                                f"Ranks in the {top_3[0][1]:.0f}th percentile for {top_3[0][0]} and "
-                                f"{top_3[1][1]:.0f}th percentile for {top_3[1][0]} among Big 5 {pos_name}.",
-                                size="14px",
-                                c="var(--tl-text-secondary)",
-                                mb="lg",
-                                style={"lineHeight": 1.55, "maxWidth": "60ch"},
-                            ),
-                            dmc.Group(
-                                [
-                                    dmc.Box(
-                                        [
-                                            dmc.Text(dim.upper(), className="scout-section-kicker"),
-                                            dmc.Text(
-                                                f"{val:.0f}th pct",
-                                                size="15px",
-                                                fw=700,
-                                                c="var(--tl-accent)" if val >= 90 else "var(--tl-text-primary)",
-                                                style={"fontVariantNumeric": "tabular-nums"},
-                                            ),
-                                        ],
-                                        px="md",
-                                        py=8,
-                                        style={
-                                            "backgroundColor": "var(--tl-surface-secondary)",
-                                            "border": "1px solid var(--tl-border-subtle)",
-                                            "borderRadius": "6px",
-                                        },
-                                    )
-                                    for dim, val in top_3
-                                ]
-                                + [
-                                    dcc.Link(
-                                        dmc.Button("Open Player Profile →", size="sm", variant="filled", color="lime"),
-                                        href=f"/player-profile?player={quote(str(uid))}",
-                                        style={"textDecoration": "none"},
+                    dmc.GridCol(
+                        dmc.Box(
+                            [
+                                dmc.Text("12-SLICE PERCENTILE PIZZA", className="scout-section-kicker", ta="center", mb=2),
+                                html.Div(
+                                    dcc.Graph(
+                                        figure=mini_pizza,
+                                        config={"displayModeBar": False, "responsive": True},
+                                        responsive=True,
+                                        style={"height": "280px", "width": "100%"},
                                     ),
-                                    dcc.Link(
-                                        dmc.Button("Find Similar", size="sm", variant="outline", color="gray"),
-                                        href=f"/similar-players?player={quote(str(uid))}",
-                                        style={"textDecoration": "none"},
-                                    ),
-                                ],
-                                gap="sm",
-                                align="center",
-                                wrap="wrap",
-                            ),
-                        ],
-                        className="tl-hero-identity-col",
-                        style={"paddingBottom": "22px", "paddingTop": "10px"},
+                                    className="scout-chart-container",
+                                ),
+                            ],
+                            pt="xs",
+                            pb="xs",
+                            style={"borderLeft": "1px solid var(--tl-border-subtle)", "height": "100%"},
+                            visibleFrom="lg",
+                        ),
+                        span={"base": 12, "lg": 4},
                     ),
                 ],
-                className="tl-hero-top-row",
+                gap="md",
+                align="center",
             )
         ],
         className="tl-spotlight tl-spotlight--broadcast",
@@ -281,10 +340,27 @@ def layout(**kwargs):
                 title="Football Intelligence & Player Discovery",
                 subtitle="Explore 1,692 qualified outfielders across Europe's top five leagues through position-relative percentiles and transparent match data.",
                 badge_text=f"{len(df):,} Outfielders · ≥600 Mins",
+                extra=dmc.Box(
+                    [
+                        dmc.Text("SPOTLIGHT ARCHETYPE", className="scout-section-kicker", mb=4),
+                        dmc.SegmentedControl(
+                            id="overview-spotlight-select",
+                            data=[
+                                {"label": "Creator", "value": "creator"},
+                                {"label": "Finisher", "value": "finisher"},
+                                {"label": "Progressor", "value": "progressor"},
+                                {"label": "Anchor", "value": "anchor"},
+                            ],
+                            value="creator",
+                            size="xs",
+                            color="lime",
+                        ),
+                    ]
+                ),
             ),
 
             # A. Featured Player Spotlight
-            _build_featured_spotlight(featured_player),
+            html.Div(_build_featured_spotlight(featured_player, "FEATURED SPOTLIGHT · CREATIVE MAESTRO"), id="overview-spotlight-container"),
 
             dmc.Space(h=22),
 
@@ -298,6 +374,48 @@ def layout(**kwargs):
                 kicker="2024–25 STANDOUT PROFILES",
                 title="Seasonal Spotlights Across the Spine",
                 subtitle="High-sample players (≥900 mins) leading key positional dimensions this campaign.",
+            ),
+
+            dmc.Space(h=18),
+
+            # B2. Direct Workflow Pathways
+            create_workspace_band(
+                dmc.SimpleGrid(
+                    [
+                        _pathway_card(
+                            "DISCOVER",
+                            "Explore All 1,692 Players",
+                            "Screen by tactical sub-role, age preset, league, and compound percentile thresholds.",
+                            "/player-explorer",
+                            "Open Explorer →",
+                        ),
+                        _pathway_card(
+                            "BENCHMARK",
+                            "Head-to-Head Comparison",
+                            "Stack up to 4 players side by side with 7D radar overlays and diverging deltas.",
+                            "/player-comparison",
+                            "Compare Players →",
+                        ),
+                        _pathway_card(
+                            "SUCCESSION",
+                            "7D Cosine Twin Search",
+                            "Locate younger or affordable statistical twins within the same tactical role.",
+                            "/similar-players",
+                            "Find Similar →",
+                        ),
+                        _pathway_card(
+                            "CLUSTERS",
+                            "2D PCA Playing Styles",
+                            "Explore 12 empirical K-Means archetypes mapped across tactical principal components.",
+                            "/playing-styles",
+                            "Explore Styles →",
+                        ),
+                    ],
+                    cols={"base": 1, "sm": 2, "lg": 4},
+                    spacing="sm",
+                ),
+                kicker="SCOUTING WORKFLOWS",
+                title="Jump Straight Into Analysis",
             ),
 
             dmc.Space(h=20),
@@ -365,6 +483,15 @@ def layout(**kwargs):
         fluid=True,
         p=0,
     )
+
+
+@callback(
+    Output("overview-spotlight-container", "children"),
+    Input("overview-spotlight-select", "value"),
+)
+def update_overview_spotlight(role_key):
+    role_label, target_player = _SPOTLIGHT_MAP.get(role_key or "creator", ("CREATIVE MAESTRO", _FEATURED_BASE))
+    return _build_featured_spotlight(target_player, f"FEATURED SPOTLIGHT · {role_label}")
 
 
 @callback(

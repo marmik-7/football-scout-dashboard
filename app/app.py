@@ -36,7 +36,7 @@ app.index_string = """<!DOCTYPE html>
         <title>{%title%}</title>
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+        <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
         <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
         <link rel="alternate icon" type="image/x-icon" href="/assets/favicon.ico">
         {%favicon%}
@@ -166,6 +166,18 @@ app.layout = dmc.MantineProvider(
             data=False,
         ),
         dcc.Store(
+            id="scout-compare-queue",
+            storage_type="local",
+            data=[],
+        ),
+        html.Button(
+            id="tl-compare-signal-btn",
+            type="button",
+            n_clicks=0,
+            style={"display": "none"},
+        ),
+        html.Div(id="scout-compare-dock", className="tl-compare-dock-wrap"),
+        dcc.Store(
             id="scout-shortlists",
             storage_type="local",
             data=[
@@ -227,6 +239,29 @@ app.layout = dmc.MantineProvider(
                     style={"borderBottom": "1px solid var(--tl-border-subtle)"},
                 ),
                 html.Div(id="cmd-palette-results", style={"maxHeight": "380px", "overflowY": "auto"}),
+                dmc.Group(
+                    [
+                        dmc.Group(
+                            [dmc.Kbd("↑↓", size="xs"), dmc.Text("Navigate", size="11px", c="var(--tl-text-muted)")],
+                            gap=5,
+                            align="center",
+                        ),
+                        dmc.Group(
+                            [dmc.Kbd("Enter", size="xs"), dmc.Text("Open profile", size="11px", c="var(--tl-text-muted)")],
+                            gap=5,
+                            align="center",
+                        ),
+                        dmc.Group(
+                            [dmc.Kbd("Esc", size="xs"), dmc.Text("Close", size="11px", c="var(--tl-text-muted)")],
+                            gap=5,
+                            align="center",
+                        ),
+                    ],
+                    gap="md",
+                    mt="xs",
+                    pt="xs",
+                    className="tl-cmd-footer",
+                ),
             ],
         ),
         dmc.AppShell(
@@ -240,7 +275,7 @@ app.layout = dmc.MantineProvider(
                             dmc.Group(
                                 [
                                     dmc.ActionIcon(
-                                        html.Span("☰", id="mobile-burger-icon", style={"fontSize": "15px", "fontWeight": 600, "lineHeight": 1}),
+                                        html.Span(id="mobile-burger-icon", className="scout-svg-icon scout-svg-icon--menu"),
                                         id="mobile-burger",
                                         n_clicks=0,
                                         variant="subtle",
@@ -250,7 +285,7 @@ app.layout = dmc.MantineProvider(
                                         attributes={"title": "Open navigation menu", "aria-label": "Toggle navigation"},
                                     ),
                                     dmc.ActionIcon(
-                                        html.Span("⇄", style={"fontSize": "12px", "fontWeight": 600}),
+                                        html.Span(className="scout-svg-icon scout-svg-icon--rail"),
                                         id="desktop-rail-toggle",
                                         variant="subtle",
                                         color="gray",
@@ -311,7 +346,7 @@ app.layout = dmc.MantineProvider(
                                 [
                                     dmc.Select(
                                         id="header-global-search",
-                                        placeholder="Search player, club, or role (/)",
+                                        placeholder="Search player, club, or role...",
                                         data=[],
                                         searchable=True,
                                         clearable=True,
@@ -341,7 +376,7 @@ app.layout = dmc.MantineProvider(
                                                 wrap="nowrap",
                                                 hiddenFrom="sm",
                                             ),
-                                            dmc.Text("Quick Search", size="12px", fw=500, visibleFrom="lg"),
+                                            dmc.Text("Command", size="12px", fw=500, visibleFrom="sm"),
                                             dmc.Box(dmc.Kbd("Ctrl+K", size="xs"), visibleFrom="sm"),
                                         ],
                                         id="header-cmd-trigger",
@@ -497,14 +532,14 @@ app.clientside_callback(
         return [
             nextNav,
             collapsedBool ? "scout-shell--rail-collapsed" : "",
-            mobHidden ? "☰" : "✕",
+            mobHidden ? "scout-svg-icon scout-svg-icon--menu" : "scout-svg-icon scout-svg-icon--close",
             collapsedBool
         ];
     }
     """,
     Output("app-shell", "navbar"),
     Output("app-shell", "className"),
-    Output("mobile-burger-icon", "children"),
+    Output("mobile-burger-icon", "className"),
     Output("sidebar-collapsed-store", "data"),
     Input("mobile-burger", "n_clicks"),
     Input("desktop-rail-toggle", "n_clicks"),
@@ -726,6 +761,125 @@ app.clientside_callback(
     Output("header-shortlist-badge", "children"),
     Input("scout-shortlists", "data"),
     Input("url", "pathname"),
+)
+
+
+app.clientside_callback(
+    """
+    function(_sigClicks, currentQueue) {
+        var q = Array.isArray(currentQueue) ? currentQueue.slice() : [];
+        var pending = window.__tlCompareAction || null;
+        window.__tlCompareAction = null;
+        if (!pending || !pending.action) {
+            return window.dash_clientside.no_update;
+        }
+        if (pending.action === "clear") {
+            return [];
+        }
+        if (pending.action === "remove" && pending.player) {
+            return q.filter(function(item) { return item !== pending.player; });
+        }
+        if (pending.action === "toggle" && pending.player) {
+            var idx = q.indexOf(pending.player);
+            if (idx !== -1) {
+                q.splice(idx, 1);
+                return q;
+            }
+            if (q.length >= 4) {
+                q.shift();
+            }
+            q.push(pending.player);
+            return q;
+        }
+        return window.dash_clientside.no_update;
+    }
+    """,
+    Output("scout-compare-queue", "data"),
+    Input("tl-compare-signal-btn", "n_clicks"),
+    State("scout-compare-queue", "data"),
+    prevent_initial_call=True,
+)
+
+
+app.clientside_callback(
+    """
+    function(queue, pathname, indexData) {
+        var q = Array.isArray(queue) ? queue : [];
+        if (typeof window.__tlSyncCompareButtons === "function") {
+            window.__tlSyncCompareButtons(q);
+        }
+        if (!q.length || (pathname && pathname.indexOf("/player-comparison") === 0)) {
+            return null;
+        }
+        var players = (indexData && indexData.players) ? indexData.players : [];
+        var byId = {};
+        for (var i = 0; i < players.length; i++) {
+            byId[players[i].u] = players[i];
+        }
+
+        function el(tag, props, children) {
+            return {
+                namespace: "dash_html_components",
+                type: tag,
+                props: Object.assign({}, props || {}, children !== undefined ? {children: children} : {})
+            };
+        }
+        function link(href, className, children) {
+            return {
+                namespace: "dash_core_components",
+                type: "Link",
+                props: {href: href, className: className || "", style: {textDecoration: "none"}, children: children}
+            };
+        }
+
+        var chips = q.map(function(uid, idx) {
+            var rec = byId[uid] || {p: uid, pos: "MF", i: "?"};
+            var thumb = rec.f
+                ? el("Img", {
+                    src: "/assets/players/" + rec.f,
+                    alt: rec.p,
+                    className: "tl-dock-thumb",
+                    style: rec.fp ? {objectPosition: rec.fp} : {}
+                })
+                : el("Span", {className: "tl-dock-mono scout-cmd-pos--" + rec.pos}, rec.i || "?");
+            return el("Div", {className: "tl-dock-chip"}, [
+                thumb,
+                el("Span", {className: "tl-dock-chip-name"}, rec.p),
+                el("Button", {
+                    type: "button",
+                    className: "tl-dock-chip-remove",
+                    "data-compare-remove": uid,
+                    title: "Remove " + rec.p
+                }, "×")
+            ]);
+        });
+
+        var canCompare = q.length >= 2;
+        var compareHref = "/player-comparison?players=" + q.map(encodeURIComponent).join("|");
+        var actionEl = canCompare
+            ? link(compareHref, "tl-dock-cta", "Compare (" + q.length + ") →")
+            : el("Span", {className: "tl-dock-hint"}, "Pick " + (2 - q.length) + " more to compare");
+
+        return el("Div", {className: "tl-compare-dock"}, [
+            el("Div", {className: "tl-dock-left"}, [
+                el("Span", {className: "tl-dock-kicker"}, "COMPARE QUEUE · " + q.length + "/4"),
+                el("Div", {className: "tl-dock-chips"}, chips)
+            ]),
+            el("Div", {className: "tl-dock-actions"}, [
+                actionEl,
+                el("Button", {
+                    type: "button",
+                    className: "tl-dock-clear",
+                    "data-compare-clear": "1"
+                }, "Clear")
+            ])
+        ]);
+    }
+    """,
+    Output("scout-compare-dock", "children"),
+    Input("scout-compare-queue", "data"),
+    Input("url", "pathname"),
+    State("cmd-palette-index", "data"),
 )
 
 

@@ -9,6 +9,7 @@ from app.utils.styling import (
     BORDER,
     TEXT,
     CLUSTER_COLORS,
+    ATTRIBUTE_COLUMNS,
     create_page_header,
     create_workspace_band,
     render_candidate_cell,
@@ -204,17 +205,50 @@ def locate_player_from_pca_click(click_data):
     return dash.no_update
 
 
+def _compute_pca_loading_summary(pos_players):
+    """Computes top empirical Pearson correlations between 7D attribute scores and PC1/PC2."""
+    if pos_players.empty:
+        return "PCA axis correlations unavailable."
+    pc1_corrs = sorted(
+        [(lbl, float(pos_players[col].corr(pos_players["PC1"]))) for lbl, col in ATTRIBUTE_COLUMNS.items() if col in pos_players.columns],
+        key=lambda x: abs(x[1]),
+        reverse=True,
+    )
+    pc2_corrs = sorted(
+        [(lbl, float(pos_players[col].corr(pos_players["PC2"]))) for lbl, col in ATTRIBUTE_COLUMNS.items() if col in pos_players.columns],
+        key=lambda x: abs(x[1]),
+        reverse=True,
+    )
+    pc1_str = ", ".join(f"{l} ({r:+.2f})" for l, r in pc1_corrs[:3])
+    pc2_str = ", ".join(f"{l} ({r:+.2f})" for l, r in pc2_corrs[:3])
+    return f"Empirical Axis Correlations — PC1: {pc1_str} · PC2: {pc2_str}"
+
+
 @callback(
     Output("styles-selected-banner", "children"),
     Input("styles-player-locator", "value"),
     Input("styles-pos-select", "value"),
 )
 def render_located_player_banner(locator_player, pos):
+    pos_key = pos or "FW"
+    loading_note = _compute_pca_loading_summary(df[df["Pos"] == pos_key])
     if not locator_player or locator_player == "NONE":
-        return dmc.Text(
-            "Tip: Click any point in the PCA scatter plot or choose a player above to inspect coordinates and jump directly to their profile.",
-            size="11px",
-            c="var(--tl-text-muted)",
+        return dmc.Stack(
+            [
+                dmc.Text(
+                    loading_note,
+                    size="11px",
+                    fw=500,
+                    c="var(--tl-text-secondary)",
+                    style={"fontVariantNumeric": "tabular-nums"},
+                ),
+                dmc.Text(
+                    "Tip: Click any point in the PCA scatter plot or choose a player above to inspect coordinates and jump directly to their profile.",
+                    size="11px",
+                    c="var(--tl-text-muted)",
+                ),
+            ],
+            gap=3,
         )
     matches = df[(df["Pos"] == (pos or "FW")) & (df["Player"] == locator_player)]
     if matches.empty:
