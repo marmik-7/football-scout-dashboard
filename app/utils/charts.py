@@ -25,8 +25,8 @@ def _get_chart_theme_tokens(theme="dark"):
         "text_color": "#0B1220" if is_light else "#F0F2EB",
         "muted_color": "#475569" if is_light else "#969D94",
         "subtle_color": "#64748B" if is_light else "#7E867B",
-        "grid_color": "rgba(15, 23, 42, 0.09)" if is_light else "#232A23",
-        "line_color": "rgba(15, 23, 42, 0.16)" if is_light else "#303830",
+        "grid_color": "rgba(15, 23, 42, 0.09)" if is_light else "#2F3A2F",
+        "line_color": "rgba(15, 23, 42, 0.16)" if is_light else "#3B463B",
         "wedge_border": "rgba(255, 255, 255, 0.85)" if is_light else "#101310",
         "zeroline_color": "rgba(15, 23, 42, 0.22)" if is_light else "#3D463D",
         "halo_color": "rgba(5, 150, 105, 0.18)" if is_light else "rgba(184, 243, 74, 0.22)",
@@ -105,12 +105,12 @@ def build_radar_chart(players, include_position_avg=False, position_avg_scores=N
                 dtick=25,
                 angle=75,
                 tickangle=0,
-                tickfont=dict(color=muted_color, size=10),
+                tickfont=dict(color=tokens["subtle_color"], size=9),
                 gridcolor=grid_color,
                 linecolor=line_color,
             ),
             angularaxis=dict(
-                tickfont=dict(color=text_color, size=12, weight=600),
+                tickfont=dict(color=text_color, size=11.5, weight=600),
                 gridcolor=grid_color,
                 linecolor=line_color,
                 rotation=90,
@@ -120,12 +120,12 @@ def build_radar_chart(players, include_position_avg=False, position_avg_scores=N
         legend=dict(
             orientation="h",
             yanchor="top",
-            y=-0.14,
+            y=-0.16,
             xanchor="center",
             x=0.5,
             font=dict(color=text_color, size=11.5),
         ),
-        margin=dict(l=72, r=72, t=34, b=68),
+        margin=dict(l=72, r=72, t=28, b=72),
     )
     return fig
 
@@ -235,8 +235,8 @@ def build_pizza_chart(player, height=420, theme="dark", show_legend=True):
 
     all_slice_vals = [v for tr in fig.data for v in (tr.r or [])]
     mean_pct = (sum(all_slice_vals) / len(all_slice_vals)) if all_slice_vals else 50.0
-    t_margin = 26 if not show_legend else 30
-    b_margin = 26 if not show_legend else 60
+    t_margin = 26 if not show_legend else 28
+    b_margin = 26 if not show_legend else 76
     l_margin = 54 if not show_legend else 76
     r_margin = 54 if not show_legend else 76
     hub_y = (float(height) + b_margin - t_margin) / (2.0 * max(1.0, float(height)))
@@ -284,10 +284,10 @@ def build_pizza_chart(player, height=420, theme="dark", show_legend=True):
         legend=dict(
             orientation="h",
             yanchor="top",
-            y=-0.11,
+            y=-0.16,
             xanchor="center",
             x=0.5,
-            font=dict(color=text_color, size=11.5),
+            font=dict(color=text_color, size=11),
         ),
         margin=dict(l=l_margin, r=r_margin, t=t_margin, b=b_margin),
     )
@@ -361,12 +361,119 @@ def build_comparison_bars(players, height=390, theme="dark"):
     return fig
 
 
+def build_similarity_gap_chart(benchmark, candidate, height=310, theme="dark"):
+    """
+    Builds a horizontal 7D dumbbell + residual delta plot contrasting a benchmark player
+    against their closest twin so even 98% cosine matches reveal exact tactical trade-offs.
+    """
+    tokens = _get_chart_theme_tokens(theme)
+    text_color = tokens["text_color"]
+    muted_color = tokens["muted_color"]
+    grid_color = tokens["grid_color"]
+
+    categories = list(ATTRIBUTE_COLUMNS.keys())
+    bench_name = str(benchmark.get("Player", "Benchmark"))
+    cand_name = str(candidate.get("Player", "Match"))
+
+    rows = []
+    for c in categories:
+        col = ATTRIBUTE_COLUMNS[c]
+        bv = 50.0 if pd.isna(benchmark.get(col)) else float(benchmark.get(col))
+        cv = 50.0 if pd.isna(candidate.get(col)) else float(candidate.get(col))
+        rows.append((c, bv, cv, cv - bv))
+
+    # Order with largest positive gaps at top -> tightest match / deficits below
+    rows_ordered = list(reversed(rows))
+    y_labels = [r[0] for r in rows_ordered]
+    b_vals = [r[1] for r in rows_ordered]
+    c_vals = [r[2] for r in rows_ordered]
+    deltas = [r[3] for r in rows_ordered]
+
+    fig = go.Figure()
+
+    # Connecting gap stems
+    for lbl, bv, cv, dv in rows_ordered:
+        stem_col = "#B8F34A" if dv >= 3 else ("#CF6A6A" if dv <= -3 else "#5E695E")
+        fig.add_trace(
+            go.Scatter(
+                x=[bv, cv],
+                y=[lbl, lbl],
+                mode="lines",
+                line=dict(color=stem_col, width=3.2),
+                hoverinfo="skip",
+                showlegend=False,
+            )
+        )
+
+    fig.add_trace(
+        go.Scatter(
+            x=b_vals,
+            y=y_labels,
+            mode="markers",
+            name=bench_name,
+            marker=dict(color="#B8F34A", size=10, symbol="diamond", line=dict(color="#101310", width=1.4)),
+            hovertemplate=f"<b>{bench_name}</b><br>%{{y}}: <b>%{{x:.1f}}th pct</b><extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=c_vals,
+            y=y_labels,
+            mode="markers",
+            name=cand_name,
+            marker=dict(color="#6EC4DB", size=10, symbol="circle", line=dict(color="#101310", width=1.4)),
+            hovertemplate=f"<b>{cand_name}</b><br>%{{y}}: <b>%{{x:.1f}}th pct</b><extra></extra>",
+        )
+    )
+
+    # Signed delta badges pinned right at x=106
+    for lbl, bv, cv, dv in rows_ordered:
+        sign_txt = f"{dv:+.1f}"
+        d_col = "#B8F34A" if dv >= 2.0 else ("#CF6A6A" if dv <= -2.0 else muted_color)
+        fig.add_annotation(
+            x=104,
+            y=lbl,
+            text=f"<b>{sign_txt}</b>",
+            xanchor="left",
+            yanchor="middle",
+            showarrow=False,
+            font=dict(color=d_col, size=10.5, family="'JetBrains Mono', Inter, sans-serif"),
+        )
+
+    fig = style_figure(fig, height=height, theme=theme)
+    fig.update_layout(
+        autosize=True,
+        xaxis=dict(
+            range=[0, 118],
+            tickvals=[0, 25, 50, 75, 100],
+            gridcolor=grid_color,
+            zeroline=False,
+            tickfont=dict(color=muted_color, size=10),
+            title=dict(text="Positional Percentile (0–100) · Right: Match Δ", font=dict(color=muted_color, size=10)),
+        ),
+        yaxis=dict(
+            gridcolor="rgba(0,0,0,0)",
+            tickfont=dict(color=text_color, size=11.5, weight=600),
+        ),
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.02,
+            xanchor="left",
+            x=0,
+            font=dict(color=text_color, size=11),
+        ),
+        margin=dict(l=98, r=18, t=34, b=42),
+    )
+    return fig
+
+
 def build_pca_cluster_scatter(
     df, pos="FW", selected_cluster="ALL", highlight_player=None, height=460, theme="dark", show_legend=True
 ):
     """
-    Builds an interactive 2D PCA scatter plot colored by Playing Style clusters with clean unclipped legend
-    and objective PC1/PC2 variance axes.
+    Builds an interactive 2D PCA scatter plot colored by Playing Style clusters with direct centroid
+    cluster pills, landmark player callouts, and empirical PC1/PC2 variance correlations.
     """
     tokens = _get_chart_theme_tokens(theme)
     is_light = tokens["is_light"]
@@ -393,6 +500,8 @@ def build_pca_cluster_scatter(
     fig = go.Figure()
     clusters = sorted(pos_df["PlayingStyle_Cluster"].unique())
     ellipse_shapes = []
+    centroid_labels = []
+    anchor_labels = []
 
     for c in clusters:
         cluster_df = pos_df[pos_df["PlayingStyle_Cluster"] == c]
@@ -400,8 +509,8 @@ def build_pca_cluster_scatter(
         style_name = cluster_df["PlayingStyle_Name"].iloc[0] if not cluster_df.empty else f"Cluster {c}"
 
         is_dimmed = selected_cluster != "ALL" and str(selected_cluster) != str(c)
-        opacity = 0.14 if is_dimmed else 0.88
-        size = 6.5 if is_dimmed else 9.5
+        opacity = 0.14 if is_dimmed else 0.86
+        size = 6.5 if is_dimmed else 9.0
 
         if len(cluster_df) >= 6:
             pts = cluster_df[["PC1", "PC2"]].to_numpy(dtype=float)
@@ -419,17 +528,29 @@ def build_pca_cluster_scatter(
                 f"L {px:.3f},{py:.3f}" for px, py in poly[1:]
             ] + ["Z"]
             r_c, g_c, b_c = int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16)
-            fill_a = 0.02 if is_dimmed else 0.08
-            line_a = 0.10 if is_dimmed else 0.34
+            fill_a = 0.02 if is_dimmed else 0.09
+            line_a = 0.10 if is_dimmed else 0.38
             ellipse_shapes.append(
                 dict(
                     type="path",
                     path=" ".join(path_cmds),
                     fillcolor=f"rgba({r_c}, {g_c}, {b_c}, {fill_a})",
-                    line=dict(color=f"rgba({r_c}, {g_c}, {b_c}, {line_a})", width=1.2, dash="dot"),
+                    line=dict(color=f"rgba({r_c}, {g_c}, {b_c}, {line_a})", width=1.3, dash="dot"),
                     layer="below",
                 )
             )
+            if not is_dimmed:
+                centroid_labels.append((float(mean[0]), float(mean[1]), style_name, color))
+                # Landmark player inside this cluster (outer/top high-minute anchor away from origin)
+                cands = cluster_df.copy()
+                if highlight_player and highlight_player != "NONE":
+                    cands = cands[cands["Player"] != highlight_player]
+                if not cands.empty:
+                    cands["dist_c"] = np.hypot(cands["PC1"] - mean[0], cands["PC2"] - mean[1])
+                    outer = cands[cands["dist_c"] >= 0.72]
+                    pool = outer if not outer.empty else cands
+                    top_anchor = pool.sort_values(["Min", "dist_c"], ascending=[False, False]).iloc[0]
+                    anchor_labels.append((float(top_anchor["PC1"]), float(top_anchor["PC2"]), str(top_anchor["Player"]), color))
 
         fig.add_trace(
             go.Scatter(
@@ -516,7 +637,44 @@ def build_pca_cluster_scatter(
     for shp in ellipse_shapes:
         fig.add_shape(**shp)
 
-    # Empirical Pearson correlation pole hints (computed live on cohort scores)
+    # Subtle landmark player anchor names + crisp centroid cluster pills
+    for ax_x, ax_y, a_name, _a_col in anchor_labels:
+        short_name = a_name.split(" ")[-1] if len(a_name) > 15 else a_name
+        fig.add_annotation(
+            x=ax_x,
+            y=ax_y,
+            text=short_name,
+            yshift=11,
+            showarrow=False,
+            font=dict(color=muted_color, size=9.5, family="'Inter', sans-serif"),
+            bgcolor="rgba(16, 19, 16, 0.72)",
+            borderpad=2,
+        )
+
+    for cx, cy, cname, c_col in centroid_labels:
+        fig.add_annotation(
+            x=cx,
+            y=cy,
+            text=f"<b>{cname}</b>",
+            showarrow=False,
+            font=dict(color="#F0F2EB", size=10.5, family="'Inter', sans-serif"),
+            bgcolor="rgba(16, 19, 16, 0.84)",
+            bordercolor=c_col,
+            borderwidth=1.2,
+            borderpad=4,
+            opacity=0.95,
+        )
+
+    # Compute 2D PCA axis variance shares + empirical pole correlations
+    pc1_share = pc2_share = None
+    if len(pos_df) >= 10:
+        v1 = float(pos_df["PC1"].var())
+        v2 = float(pos_df["PC2"].var())
+        v_sum = v1 + v2
+        if v_sum > 0:
+            pc1_share = (v1 / v_sum) * 100.0
+            pc2_share = (v2 / v_sum) * 100.0
+
     attr_items = list(ATTRIBUTE_COLUMNS.items())
     if len(pos_df) >= 10:
         pc1_corrs = [(lbl, float(pos_df[col].corr(pos_df["PC1"]))) for lbl, col in attr_items if col in pos_df.columns]
@@ -527,24 +685,30 @@ def build_pca_cluster_scatter(
         if pc1_pos:
             fig.add_annotation(
                 text=f"+PC1 → {', '.join(pc1_pos)}",
-                x=0.99, y=0.02, xref="paper", yref="paper",
+                x=0.99, y=0.03, xref="paper", yref="paper",
                 xanchor="right", yanchor="bottom", showarrow=False,
                 font=dict(color=muted_color, size=9.5, family="'JetBrains Mono', Inter, sans-serif"),
+                bgcolor="rgba(16, 19, 16, 0.78)", borderpad=3,
             )
         if pc1_neg:
             fig.add_annotation(
                 text=f"← -PC1: {', '.join(pc1_neg)}",
-                x=0.01, y=0.02, xref="paper", yref="paper",
+                x=0.01, y=0.03, xref="paper", yref="paper",
                 xanchor="left", yanchor="bottom", showarrow=False,
                 font=dict(color=muted_color, size=9.5, family="'JetBrains Mono', Inter, sans-serif"),
+                bgcolor="rgba(16, 19, 16, 0.78)", borderpad=3,
             )
         if pc2_pos:
             fig.add_annotation(
                 text=f"↑ +PC2: {', '.join(pc2_pos)}",
-                x=0.01, y=0.99, xref="paper", yref="paper",
+                x=0.01, y=0.98, xref="paper", yref="paper",
                 xanchor="left", yanchor="top", showarrow=False,
                 font=dict(color=muted_color, size=9.5, family="'JetBrains Mono', Inter, sans-serif"),
+                bgcolor="rgba(16, 19, 16, 0.78)", borderpad=3,
             )
+
+    pc1_title = f"Principal Component 1 ({pc1_share:.0f}% of 2D spread)" if pc1_share is not None else "Principal Component 1 (PC1)"
+    pc2_title = f"Principal Component 2 ({pc2_share:.0f}% of 2D spread)" if pc2_share is not None else "Principal Component 2 (PC2)"
 
     fig.update_layout(
         autosize=True,
@@ -554,18 +718,18 @@ def build_pca_cluster_scatter(
             xref="container",
             font=dict(color=text_color, size=14),
             subtitle=dict(
-                text="Dimensionality reduction preserving multi-dimensional attribute distance across observed cohort distributions.",
+                text="Cluster ellipses, direct tactical centroids, and landmark representatives across Principal Components.",
                 font=dict(color=muted_color, size=10.5),
             ),
         ),
         xaxis=dict(
-            title=dict(text="Principal Component 1 (PC1)", font=dict(color=muted_color, size=10.5)),
+            title=dict(text=pc1_title, font=dict(color=muted_color, size=10.5)),
             gridcolor=grid_color,
             zeroline=False,
             tickfont=dict(color=muted_color, size=10),
         ),
         yaxis=dict(
-            title=dict(text="Principal Component 2 (PC2)", font=dict(color=muted_color, size=10.5)),
+            title=dict(text=pc2_title, font=dict(color=muted_color, size=10.5)),
             gridcolor=grid_color,
             zeroline=False,
             tickfont=dict(color=muted_color, size=10),
@@ -579,7 +743,7 @@ def build_pca_cluster_scatter(
             x=0.5,
             font=dict(color=text_color, size=10.5),
         ),
-        margin=dict(l=52, r=24, t=58, b=96 if show_legend else 48),
+        margin=dict(l=56, r=24, t=58, b=88 if show_legend else 52),
     )
     return fig
 

@@ -1,4 +1,4 @@
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import dash
 from dash import html, dcc, Input, Output, State, ALL, callback, clientside_callback, ctx
@@ -15,7 +15,6 @@ from app.utils.data_loader import (
 )
 from app.utils.styling import (
     BORDER,
-    TEXT,
     ATTRIBUTE_COLUMNS,
     create_page_header,
     get_percentile_tier,
@@ -37,7 +36,17 @@ unique_subroles = get_unique_subroles()
 
 PAGE_SIZE = 15
 
-layout = dmc.Container(
+def layout(comp=None, pos=None, age=None, subrole=None, **kwargs):
+    init_pos = pos if pos in ("DF", "MF", "FW") else "ALL"
+    init_comp = unquote(str(comp)).strip() if comp else "ALL"
+    if init_comp not in unique_competitions:
+        init_comp = "ALL"
+    init_age = age if age in ("U21", "U23", "PRIME", "30PLUS") else "ALL"
+    init_subrole = unquote(str(subrole)).strip() if subrole else "ALL"
+    if init_subrole not in unique_subroles:
+        init_subrole = "ALL"
+
+    return dmc.Container(
     [
         create_page_header(
             eyebrow="DISCOVERY POOL",
@@ -72,7 +81,7 @@ layout = dmc.Container(
                                     {"label": "Midfielders (MF)", "value": "MF"},
                                     {"label": "Forwards (FW)", "value": "FW"},
                                 ],
-                                value="ALL",
+                                value=init_pos,
                                 size="xs",
                                 allowDeselect=False,
                             ),
@@ -84,7 +93,7 @@ layout = dmc.Container(
                                 data=[{"label": "Role: All", "value": "ALL"}] + [
                                     {"label": s, "value": s} for s in unique_subroles
                                 ],
-                                value="ALL",
+                                value=init_subrole,
                                 size="xs",
                                 searchable=True,
                                 allowDeselect=False,
@@ -97,7 +106,7 @@ layout = dmc.Container(
                                 data=[{"label": "League: Big 5", "value": "ALL"}] + [
                                     {"label": c, "value": c} for c in unique_competitions
                                 ],
-                                value="ALL",
+                                value=init_comp,
                                 size="xs",
                                 searchable=True,
                                 allowDeselect=False,
@@ -114,7 +123,7 @@ layout = dmc.Container(
                                     {"label": "Prime (24–29)", "value": "PRIME"},
                                     {"label": "30+", "value": "30PLUS"},
                                 ],
-                                value="ALL",
+                                value=init_age,
                                 size="xs",
                                 allowDeselect=False,
                             ),
@@ -591,15 +600,23 @@ def update_explorer_table(search, pos, subrole, comp, squad, nation, age_preset,
                     [
                         dmc.Group(
                             [
-                                dmc.Text(a_name, size="10.5px", fw=600, c="var(--tl-text-secondary)"),
                                 dmc.Text(
-                                    f"{a_val:.0f}th",
+                                    {"Ball Security": "Security"}.get(a_name, a_name),
+                                    size="10.5px",
+                                    fw=600,
+                                    c="var(--tl-text-secondary)",
+                                    truncate="end",
+                                ),
+                                dmc.Text(
+                                    f"{a_val:.0f}",
                                     size="10.5px",
                                     fw=700,
                                     style={"color": get_percentile_tier(a_val)["color"], "fontVariantNumeric": "tabular-nums"},
                                 ),
                             ],
                             justify="space-between",
+                            gap=4,
+                            wrap="nowrap",
                             mb=3,
                         ),
                         html.Div(
@@ -629,7 +646,7 @@ def update_explorer_table(search, pos, subrole, comp, squad, nation, age_preset,
                                                     dmc.Group(
                                                         [
                                                             dmc.Text(r["Player"], size="sm", fw=700, c="var(--tl-text-primary)", className="scout-candidate-name", truncate="end", style={"flex": 1, "minWidth": 0}),
-                                                            render_subrole_pitch_svg(subrole_str, width=32, height=20, show_tooltip=False),
+                                                            render_subrole_pitch_svg(subrole_str, width=40, height=25, show_tooltip=False),
                                                         ],
                                                         gap=6,
                                                         align="center",
@@ -733,7 +750,7 @@ def update_explorer_table(search, pos, subrole, comp, squad, nation, age_preset,
             style=th_style,
         )
 
-    # 2. CLEAN TABLE VIEW (6 columns, single clean strength track)
+    # 2. CLEAN TABLE VIEW (7 columns: peak + secondary profile + explicit quick actions)
     if effective_mode == "scout":
         asset_label = f"PRIMARY SCOUTING ASSET{sort_arrow}" if "Score" in str(sort_attr) else "PRIMARY SCOUTING ASSET"
         thead = dmc.TableThead(
@@ -744,10 +761,12 @@ def update_explorer_table(search, pos, subrole, comp, squad, nation, age_preset,
                 col_header("MINUTES", "Min"),
                 col_header("G+A", sort_attr if sort_attr in ["Gls", "Ast", "G-xG"] else "G+A", align="center"),
                 dmc.TableTh(asset_label),
+                dmc.TableTh("ACTIONS", style={"textAlign": "right"}),
             ])
         )
         rows = []
         for _, r in page_df.iterrows():
+            uid = r["Player_Unique"]
             mins = float(r.get("Min", 0))
             gls = int(r.get("Gls", 0)) if pd.notna(r.get("Gls")) else 0
             ast = int(r.get("Ast", 0)) if pd.notna(r.get("Ast")) else 0
@@ -759,6 +778,7 @@ def update_explorer_table(search, pos, subrole, comp, squad, nation, age_preset,
                 reverse=True,
             )
             top_attr, top_score = scores[0]
+            sec_attr, sec_score = scores[1]
             tier_info = get_percentile_tier(top_score)
 
             rows.append(
@@ -780,7 +800,12 @@ def update_explorer_table(search, pos, subrole, comp, squad, nation, age_preset,
                     ]),
                     dmc.TableTd([
                         dmc.Text(f"{int(mins):,}m", size="xs", fw=600, c="var(--tl-text-primary)", style={"fontVariantNumeric": "tabular-nums"}),
-                        dmc.Text("Limited Sample" if mins < SAMPLE_SIZE_THRESHOLD else "Verified", size="10px", c="var(--tl-below)" if mins < SAMPLE_SIZE_THRESHOLD else "var(--tl-text-muted)"),
+                        dmc.Text(
+                            "Low sample" if mins < SAMPLE_SIZE_THRESHOLD else f"{mins / 90.0:.1f} × 90s",
+                            size="10.5px",
+                            c="var(--tl-below)" if mins < SAMPLE_SIZE_THRESHOLD else "var(--tl-text-muted)",
+                            style={"fontVariantNumeric": "tabular-nums"},
+                        ),
                     ]),
                     dmc.TableTd(
                         dmc.Group(
@@ -807,7 +832,7 @@ def update_explorer_table(search, pos, subrole, comp, squad, nation, age_preset,
                                     ],
                                     justify="space-between",
                                     gap="xs",
-                                    mb=4,
+                                    mb=3,
                                 ),
                                 html.Div(
                                     html.Div(
@@ -815,10 +840,38 @@ def update_explorer_table(search, pos, subrole, comp, squad, nation, age_preset,
                                         style={"width": f"{max(4.0, min(100.0, top_score)):.1f}%", "backgroundColor": tier_info["bar_color"]},
                                     ),
                                     className="scout-pct-track",
-                                    style={"width": "145px"},
+                                    style={"width": "155px"},
+                                ),
+                                dmc.Text(
+                                    f"2nd: {sec_attr} ({sec_score:.0f}th)",
+                                    size="10px",
+                                    c="var(--tl-text-muted)",
+                                    mt=3,
+                                    style={"fontVariantNumeric": "tabular-nums"},
                                 ),
                             ],
-                            style={"minWidth": "145px"},
+                            style={"minWidth": "155px"},
+                        )
+                    ),
+                    dmc.TableTd(
+                        dmc.Group(
+                            [
+                                html.Button(
+                                    "+",
+                                    type="button",
+                                    className="tl-queue-compare-btn",
+                                    **{"data-compare-player": uid},
+                                    title="Add to quick compare queue",
+                                ),
+                                dcc.Link(
+                                    dmc.Button("Profile →", size="compact-xs", variant="light", color="lime"),
+                                    href=f"/player-profile?player={quote(str(uid))}",
+                                    style={"textDecoration": "none"},
+                                ),
+                            ],
+                            gap=5,
+                            justify="flex-end",
+                            wrap="nowrap",
                         )
                     ),
                 ])
@@ -831,7 +884,7 @@ def update_explorer_table(search, pos, subrole, comp, squad, nation, age_preset,
                             dmc.Text("No players matched your filter criteria.", size="xs", fw=600, c="var(--tl-text-primary)"),
                             dmc.Text("Try lowering the minimum minutes or threshold sliders.", size="11px", c="var(--tl-text-muted)", mt=2),
                         ], style={"textAlign": "center", "padding": "28px 12px"}),
-                        tableProps={"colSpan": 6},
+                        tableProps={"colSpan": 7},
                     )
                 ])
             ]

@@ -1,6 +1,6 @@
+import os
 import sys
 from pathlib import Path
-from urllib.parse import quote
 
 # Ensure project root is in sys.path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -8,12 +8,11 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 import dash
-from dash import Dash, html, dcc, Input, Output, State, ctx, _dash_renderer
+from dash import Dash, html, dcc, Input, Output, State, _dash_renderer
 import dash_mantine_components as dmc
 
 from app.utils.data_loader import get_all_player_names, load_data
 from app.utils.player_portraits import get_portrait_filename, get_player_initials, get_player_image_metadata
-from app.utils.styling import position_badge
 
 # Configure React 19 BEFORE creating Dash app
 _dash_renderer._set_react_version("19.2.4")
@@ -28,6 +27,7 @@ app = Dash(
     title="TOUCHLINE — Football Intelligence & Player Discovery",
     update_title=None,
 )
+server = app.server
 
 app.index_string = """<!DOCTYPE html>
 <html>
@@ -143,12 +143,6 @@ app.layout = dmc.MantineProvider(
     },
     children=[
         dcc.Location(id="url", refresh="callback-nav"),
-        # Retained for backwards compatibility with page chart callbacks; dark-first theme is locked.
-        dcc.Store(
-            id="theme-store",
-            storage_type="local",
-            data="dark",
-        ),
         dcc.Store(
             id="cmd-palette-index",
             storage_type="memory",
@@ -184,7 +178,7 @@ app.layout = dmc.MantineProvider(
                 {
                     "player": "Florian Wirtz",
                     "tier": "A-List Target",
-                    "notes": "Primary succession candidate for elite attacking midfield creator. 95th percentile creativity.",
+                    "notes": "Primary succession candidate for elite attacking midfield creation and half-space ball progression.",
                     "added_at": "2024-25 Season",
                 },
                 {
@@ -341,26 +335,9 @@ app.layout = dmc.MantineProvider(
                                 wrap="nowrap",
                             ),
 
-                            # Center/Right: Global Search + Quick Palette Trigger + Shortlist Pill
+                            # Center/Right: Unified Command Search Bar + Shortlist Pill
                             dmc.Group(
                                 [
-                                    dmc.Select(
-                                        id="header-global-search",
-                                        placeholder="Search player, club, or role...",
-                                        data=[],
-                                        searchable=True,
-                                        clearable=True,
-                                        size="sm",
-                                        leftSection=html.Img(
-                                            src="/assets/search.svg",
-                                            alt="Search",
-                                            style={"width": "14px", "height": "14px", "display": "block"},
-                                        ),
-                                        leftSectionPointerEvents="none",
-                                        rightSection=dmc.Kbd("/", size="xs"),
-                                        rightSectionPointerEvents="none",
-                                        className="scout-header-search scout-search-input",
-                                    ),
                                     html.Button(
                                         [
                                             dmc.Group(
@@ -368,20 +345,37 @@ app.layout = dmc.MantineProvider(
                                                     html.Img(
                                                         src="/assets/search.svg",
                                                         alt="Search",
-                                                        style={"width": "13px", "height": "13px", "display": "block"},
+                                                        style={"width": "14px", "height": "14px", "display": "block", "opacity": 0.8},
                                                     ),
-                                                    dmc.Text("Search", size="12px", fw=500),
+                                                    dmc.Text("Search", size="12px", fw=500, hiddenFrom="sm"),
+                                                    dmc.Text(
+                                                        "Search players, clubs, or commands...",
+                                                        size="12.5px",
+                                                        fw=400,
+                                                        visibleFrom="sm",
+                                                        className="scout-cmd-trigger__placeholder",
+                                                    ),
                                                 ],
-                                                gap=6,
+                                                gap=8,
                                                 wrap="nowrap",
-                                                hiddenFrom="sm",
+                                                align="center",
+                                                style={"minWidth": 0},
                                             ),
-                                            dmc.Text("Command", size="12px", fw=500, visibleFrom="sm"),
-                                            dmc.Box(dmc.Kbd("Ctrl+K", size="xs"), visibleFrom="sm"),
+                                            dmc.Group(
+                                                [
+                                                    dmc.Kbd("/", size="xs"),
+                                                    dmc.Kbd("Ctrl+K", size="xs"),
+                                                ],
+                                                gap=4,
+                                                wrap="nowrap",
+                                                visibleFrom="md",
+                                                style={"flexShrink": 0},
+                                            ),
                                         ],
                                         id="header-cmd-trigger",
                                         type="button",
                                         className="scout-cmd-trigger",
+                                        title="Open unified search & command palette (/ or Ctrl+K)",
                                     ),
                                     dcc.Link(
                                         html.Div(
@@ -720,39 +714,6 @@ app.clientside_callback(
 
 app.clientside_callback(
     """
-    function(indexData) {
-        var players = (indexData && indexData.players) ? indexData.players : [];
-        return players.map(function(rec) {
-            return {
-                label: rec.p + " · " + rec.s + " (" + rec.pos + ")",
-                value: rec.u
-            };
-        });
-    }
-    """,
-    Output("header-global-search", "data"),
-    Input("cmd-palette-index", "data"),
-)
-
-
-app.clientside_callback(
-    """
-    function(selectedName) {
-        if (selectedName && String(selectedName).trim()) {
-            return ["/player-profile?player=" + encodeURIComponent(String(selectedName).trim()), null];
-        }
-        return [window.dash_clientside.no_update, window.dash_clientside.no_update];
-    }
-    """,
-    Output("url", "href", allow_duplicate=True),
-    Output("header-global-search", "value"),
-    Input("header-global-search", "value"),
-    prevent_initial_call=True,
-)
-
-
-app.clientside_callback(
-    """
     function(shortlistData, _pathname) {
         var count = Array.isArray(shortlistData) ? shortlistData.length : 0;
         return "Shortlist · " + count;
@@ -884,4 +845,6 @@ app.clientside_callback(
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    port = int(os.environ.get("PORT", 8050))
+    debug = os.environ.get("DASH_DEBUG", "false").lower() == "true"
+    app.run(host="0.0.0.0", port=port, debug=debug)

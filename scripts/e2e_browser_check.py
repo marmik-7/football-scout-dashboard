@@ -89,12 +89,15 @@ def run_e2e_browser_check():
             page.wait_for_timeout(600)
             assert "/player-profile" in page.url or "/player-explorer" in page.url
 
-            # 1b. Home interactive Spotlight Switcher
+            # 1b. Home interactive Spotlight Switcher + Launchpad prompt navigation
             page.goto(base_url + "/", wait_until="networkidle")
             page.wait_for_timeout(400)
             page.locator("label", has_text="Finisher").click()
             page.wait_for_timeout(450)
             assert "CLINICAL FINISHER" in page.inner_text(".tl-spotlight--broadcast").upper()
+            page.locator("span.tl-prompt-pill", has_text="U23 Midfielders").click()
+            page.wait_for_timeout(600)
+            assert "/player-explorer" in page.url and "pos=MF" in page.url
 
             # 2. Player Profile URL sync + rich selector hydration + portrait lightbox + Pitch Zone Map
             page.goto(base_url + "/player-profile?player=Bukayo%20Saka", wait_until="networkidle")

@@ -17,10 +17,8 @@ from app.utils.styling import (
     POSITION_NAMES,
     get_percentile_tier,
     position_badge,
-    create_page_header,
     create_workspace_band,
     render_percentile_bar_track,
-    position_percentile_warning,
 )
 from app.utils.player_analysis import (
     get_player_strengths_and_weaknesses,
@@ -33,7 +31,6 @@ from app.utils.metric_definitions import (
     get_sample_size_badge,
 )
 from app.utils.player_portraits import (
-    render_player_portrait,
     render_player_visual,
     render_hero_stage,
     get_player_image_metadata,
@@ -221,7 +218,6 @@ def _build_zone_distribution(player):
                 mb="xs",
             ),
             render_pitch_zone_heatmap(zones, zone_sum),
-            dmc.SimpleGrid(legend_items, cols={"base": 3, "sm": 5}, spacing="xs"),
         ],
         mt="md",
         pt="md",
@@ -565,14 +561,21 @@ def update_player_profile(selected_name, metric_mode="per90", chart_type="pizza"
                         [
                             dmc.Group(
                                 [
-                                    dmc.Text(
-                                        club.upper(),
-                                        className="scout-section-kicker",
-                                        style={"color": "var(--tl-accent)"},
+                                    dmc.Group(
+                                        [
+                                            dmc.Text(
+                                                club.upper(),
+                                                className="scout-section-kicker",
+                                                style={"color": "var(--tl-accent)"},
+                                            ),
+                                            render_league_pill(comp),
+                                        ],
+                                        gap="xs",
+                                        align="center",
                                     ),
-                                    render_league_pill(comp),
+                                    render_subrole_pitch_svg(subrole, width=48, height=30),
                                 ],
-                                gap="xs",
+                                justify="space-between",
                                 align="center",
                                 mb=4,
                             ),
@@ -585,7 +588,6 @@ def update_player_profile(selected_name, metric_mode="per90", chart_type="pizza"
                             ),
                             dmc.Group(
                                 [
-                                    render_subrole_pitch_svg(subrole, width=40, height=25),
                                     position_badge(pos, subrole, size="sm"),
                                     dmc.Badge(style_name, color="lime", variant="light", size="sm"),
                                     *([sample_badge] if sample_badge else []),
@@ -719,7 +721,13 @@ def update_player_profile(selected_name, metric_mode="per90", chart_type="pizza"
                 dmc.Group(
                     [
                         dmc.Text(s.get("attribute", "Strength"), size="13px", fw=600, c="var(--tl-text-primary)"),
-                        dmc.Badge(f"{float(s.get('score', 50)):.0f}th", size="xs", color="lime", variant="light"),
+                        dmc.Text(
+                            f"{float(s.get('score', 50)):.0f}th",
+                            size="11.5px",
+                            fw=700,
+                            className="tl-mono",
+                            c="var(--tl-accent)",
+                        ),
                     ],
                     justify="space-between",
                 ),

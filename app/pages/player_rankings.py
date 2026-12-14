@@ -28,7 +28,6 @@ from app.utils.styling import (
     render_dossier_action_link,
 )
 from app.utils.player_portraits import render_player_visual
-from app.utils.football_visuals import render_subrole_pitch_svg, render_league_pill
 
 dash.register_page(__name__, path="/player-rankings", name="Leaderboards", title="Leaderboards — TOUCHLINE")
 
@@ -438,29 +437,30 @@ def update_rankings(pos, subrole, attr, comp, age_group, depth, order, squad, lo
     top_candidates = filtered.head(depth).copy()
     chart_candidates = top_candidates.sort_values([col, "Min", "Player_Unique"], ascending=[not ascending, True, False]).copy()
 
-    # Editorial Top-3 Podium (compact 4:5 portraits, clear separation of percentile vs per-90 rate)
+    # Editorial Top-3 Podium (elevated #1 broadcast spotlight + clean #2/#3 hierarchy)
     podium_cells = []
     podium_accents = [
-        ("#B8F34A", "lime", "#1 LEADER"),
-        ("#6CD4A0", "teal", "#2"),
-        ("#969D94", "gray", "#3"),
+        ("#B8F34A", "lime", "#1 LEADER", "radial-gradient(ellipse 85% 95% at 15% 50%, rgba(184, 243, 74, 0.11) 0%, transparent 72%), var(--tl-surface-primary)"),
+        ("#6CD4A0", "teal", "#2", "var(--tl-surface-primary)"),
+        ("#969D94", "gray", "#3", "var(--tl-surface-primary)"),
     ]
     for rank_idx, (_, pr) in enumerate(top_candidates.head(3).iterrows()):
-        accent_hex, badge_col, rank_label = podium_accents[rank_idx]
+        accent_hex, badge_col, rank_label, card_bg = podium_accents[rank_idx]
         p_score = float(pr[col])
         p_url = f"/player-profile?player={quote(str(pr['Player_Unique']))}"
+        p_w, p_h = (56, 70) if rank_idx == 0 else (46, 58)
         podium_cells.append(
             dmc.GridCol(
                 dcc.Link(
                     dmc.Box(
                         dmc.Group(
                             [
-                                render_player_visual(pr["Player_Unique"], pos=pr["Pos"], ring_color=accent_hex if rank_idx == 0 else None, width=48, height=60, aspect="4:5", radius=6),
+                                render_player_visual(pr["Player_Unique"], pos=pr["Pos"], ring_color=accent_hex if rank_idx == 0 else None, width=p_w, height=p_h, aspect="4:5", radius=6),
                                 dmc.Box(
                                     [
                                         dmc.Group(
                                             [
-                                                dmc.Badge(rank_label, color=badge_col, variant="light", size="xs"),
+                                                dmc.Badge(rank_label, color=badge_col, variant="filled" if rank_idx == 0 else "light", size="xs"),
                                                 dmc.Text(
                                                     f"{p_score:.1f}th pct",
                                                     fw=700,
@@ -472,22 +472,22 @@ def update_rankings(pos, subrole, attr, comp, age_group, depth, order, squad, lo
                                             align="center",
                                             wrap="nowrap",
                                         ),
-                                        dmc.Text(pr["Player"], fw=700, size="sm", c="var(--tl-text-primary)", className="scout-candidate-name", truncate="end", mt=3),
-                                        dmc.Group(
-                                            [
-                                                render_subrole_pitch_svg(pr.get("SubRole", ""), width=28, height=18, show_tooltip=False),
-                                                dmc.Text(
-                                                    f"{pr['Squad']} · {_format_dimension_headline(pr, attr)}",
-                                                    size="11px",
-                                                    c="var(--tl-text-muted)",
-                                                    truncate="end",
-                                                    style={"fontVariantNumeric": "tabular-nums", "flex": 1, "minWidth": 0},
-                                                ),
-                                            ],
-                                            gap=6,
-                                            align="center",
-                                            wrap="nowrap",
+                                        dmc.Text(
+                                            pr["Player"],
+                                            fw=700,
+                                            size="md" if rank_idx == 0 else "sm",
+                                            c="var(--tl-text-primary)",
+                                            className="scout-candidate-name",
+                                            truncate="end",
+                                            mt=3,
+                                        ),
+                                        dmc.Text(
+                                            f"{pr['Squad']} · {_format_dimension_headline(pr, attr)}",
+                                            size="11.5px",
+                                            c="var(--tl-text-muted)",
+                                            truncate="end",
                                             mt=2,
+                                            style={"fontVariantNumeric": "tabular-nums"},
                                         ),
                                     ],
                                     style={"minWidth": 0, "flex": 1},
@@ -498,8 +498,8 @@ def update_rankings(pos, subrole, attr, comp, age_group, depth, order, squad, lo
                             wrap="nowrap",
                         ),
                         className="tl-card tl-card-interactive",
-                        p="xs",
-                        style={"borderTop": f"2px solid {accent_hex}", "height": "100%"},
+                        p="sm" if rank_idx == 0 else "xs",
+                        style={"borderTop": f"2.5px solid {accent_hex}", "background": card_bg, "height": "100%"},
                     ),
                     href=p_url,
                     style={"textDecoration": "none", "color": "inherit", "display": "block"},
@@ -588,7 +588,7 @@ def update_rankings(pos, subrole, attr, comp, age_group, depth, order, squad, lo
                 dmc.TableTh("GOALS / 90", style=hdr_s),
                 dmc.TableTh("xG / 90", style=hdr_s),
                 dmc.TableTh("G - xG", style=hdr_s),
-                dmc.TableTh("SHOT QUAL.", style=hdr_s),
+                dmc.TableTh("xG / SHOT", style=hdr_s),
             ]
         elif attr in ["Passing", "Progression"]:
             extra_headers = [

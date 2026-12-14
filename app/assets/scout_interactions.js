@@ -36,6 +36,18 @@
         return -1;
     }
 
+    window.addEventListener("click", function (e) {
+        if (e.target && e.target.closest && e.target.closest("#header-cmd-trigger")) {
+            setTimeout(function () {
+                var paletteInput = document.getElementById("cmd-palette-input");
+                if (paletteInput) {
+                    paletteInput.focus();
+                    paletteInput.select();
+                }
+            }, 90);
+        }
+    });
+
     window.addEventListener(
         "keydown",
         function (e) {
@@ -178,7 +190,8 @@
                 btn.classList.toggle("is-queued", active);
             }
             var labelEl = btn.querySelector(".tl-queue-label");
-            var nextText = active ? "✓ Queued" : "+ Compare";
+            var idleText = btn.getAttribute("data-queue-compact") === "1" ? "+ Queue" : "+ Compare";
+            var nextText = active ? "✓ Queued" : idleText;
             if (labelEl && labelEl.textContent !== nextText) {
                 labelEl.textContent = nextText;
             }

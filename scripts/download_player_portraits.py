@@ -7,9 +7,7 @@ using Wikimedia Commons and Wikipedia APIs with strict identity verification and
 import argparse
 import io
 import json
-import os
 import re
-import sys
 import threading
 import time
 import unicodedata

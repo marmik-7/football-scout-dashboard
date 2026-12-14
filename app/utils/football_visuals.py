@@ -33,15 +33,15 @@ def _build_subrole_svg_uri(subrole: str) -> str:
     accent, rects = _ROLE_ZONES.get(subrole, ("#B8F34A", [(36, 16, 28, 32)]))
     zone_rects = "\n".join(
         f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="2.5" '
-        f'fill="{accent}" fill-opacity="0.42" stroke="{accent}" stroke-width="1.5"/>'
+        f'fill="{accent}" fill-opacity="0.68" stroke="{accent}" stroke-width="1.6"/>'
         for x, y, w, h in rects
     )
     svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 64" fill="none">
-  <rect x="1" y="1" width="98" height="62" rx="4" fill="#141814" stroke="#3D483D" stroke-width="1.4"/>
-  <line x1="50" y1="2" x2="50" y2="62" stroke="#3D483D" stroke-width="1.2"/>
-  <circle cx="50" cy="32" r="9" stroke="#3D483D" stroke-width="1.2"/>
-  <rect x="2" y="16" width="14" height="32" stroke="#3D483D" stroke-width="1.2"/>
-  <rect x="84" y="16" width="14" height="32" stroke="#3D483D" stroke-width="1.2"/>
+  <rect x="1" y="1" width="98" height="62" rx="4" fill="#121612" stroke="#2D372D" stroke-width="1.4"/>
+  <line x1="50" y1="2" x2="50" y2="62" stroke="#263026" stroke-width="1"/>
+  <circle cx="50" cy="32" r="9" stroke="#263026" stroke-width="1"/>
+  <rect x="2" y="16" width="14" height="32" stroke="#263026" stroke-width="1"/>
+  <rect x="84" y="16" width="14" height="32" stroke="#263026" stroke-width="1"/>
   {zone_rects}
 </svg>"""
     encoded = base64.b64encode(svg.encode("utf-8")).decode("ascii")
@@ -124,7 +124,7 @@ def render_pitch_zone_heatmap(zones, zone_sum: float):
     zone_cells = []
     for z_name, z_val, z_col, pct in pcts:
         rel = pct / max_pct
-        fill_alpha = 0.06 + (0.36 * rel)
+        fill_alpha = 0.04 + (0.48 * (rel ** 1.25))
         is_dominant = (pct == max_pct and pct > 0)
         zone_cells.append(
             dmc.Tooltip(
@@ -134,13 +134,13 @@ def render_pitch_zone_heatmap(zones, zone_sum: float):
                         html.Span(
                             f"{pct:.1f}%",
                             className="tl-pitch-zone__pct",
-                            style={"color": "#F0F2EB" if rel >= 0.4 else "#CDD4C9"},
+                            style={"color": "#F0F2EB" if rel >= 0.4 else "#A7AFA4"},
                         ),
                     ],
                     className="tl-pitch-zone__cell" + (" tl-pitch-zone__cell--peak" if is_dominant else ""),
                     style={
                         "backgroundColor": f"rgba({int(z_col[1:3], 16)}, {int(z_col[3:5], 16)}, {int(z_col[5:7], 16)}, {fill_alpha:.3f})",
-                        "borderBottom": f"2px solid {z_col}" if pct > 1.0 else "2px solid transparent",
+                        "borderBottom": f"2.5px solid {z_col}" if pct > 1.0 else "2px solid transparent",
                     },
                 ),
                 label=f"{z_name}: {int(z_val):,} touches ({pct:.1f}%)",

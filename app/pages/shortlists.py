@@ -34,7 +34,6 @@ from app.utils.styling import (
     get_percentile_tier,
 )
 from app.utils.player_portraits import render_player_visual
-from app.utils.football_visuals import render_subrole_pitch_svg, render_league_pill
 
 dash.register_page(__name__, path="/shortlists", name="Shortlists", order=7)
 
@@ -189,100 +188,99 @@ def layout():
             # TIER SUMMARY FILTER STRIP
             html.Div(id="shortlist-metrics-container", style={"marginBottom": "14px"}),
 
-            # TOOLBAR
+            # TOOLBAR (single non-wrapping desktop control band)
             dmc.Box(
-                dmc.Grid(
+                dmc.Group(
                     [
-                        dmc.GridCol(
-                            dmc.TextInput(
-                                id="shortlist-search",
-                                placeholder="Search saved players or notes...",
-                                value="",
-                                debounce=300,
-                                leftSection=dmc.Text("⌕", size="sm", fw=700, c=MUTED),
-                                leftSectionPointerEvents="none",
-                            ),
-                            span={"base": 12, "sm": 6, "md": 3},
+                        dmc.Group(
+                            [
+                                dmc.TextInput(
+                                    id="shortlist-search",
+                                    placeholder="Search name or notes...",
+                                    value="",
+                                    debounce=300,
+                                    leftSection=dmc.Text("⌕", size="sm", fw=700, c=MUTED),
+                                    leftSectionPointerEvents="none",
+                                    style={"flex": "1 1 200px", "minWidth": "180px"},
+                                ),
+                                dmc.Select(
+                                    id="shortlist-filter-tier",
+                                    placeholder="All Tiers",
+                                    data=[{"label": "All Priority Tiers", "value": "ALL"}]
+                                    + [{"label": t["label"], "value": t["value"]} for t in ALL_TIER_OPTIONS],
+                                    value="ALL",
+                                    allowDeselect=False,
+                                    w={"base": "48%", "sm": 155},
+                                ),
+                                dmc.Select(
+                                    id="shortlist-filter-pos",
+                                    placeholder="Position",
+                                    data=[
+                                        {"label": "All Positions", "value": "ALL"},
+                                        {"label": "Forwards (FW)", "value": "FW"},
+                                        {"label": "Midfielders (MF)", "value": "MF"},
+                                        {"label": "Defenders (DF)", "value": "DF"},
+                                    ],
+                                    value="ALL",
+                                    allowDeselect=False,
+                                    w={"base": "48%", "sm": 135},
+                                ),
+                                dmc.Select(
+                                    id="shortlist-filter-subrole",
+                                    placeholder="Sub-Role",
+                                    data=[{"label": "All Sub-Roles", "value": "ALL"}]
+                                    + [{"label": s, "value": s} for s in unique_subroles],
+                                    value="ALL",
+                                    allowDeselect=False,
+                                    w={"base": "100%", "sm": 155},
+                                ),
+                            ],
+                            gap="xs",
+                            wrap="wrap",
+                            style={"flex": "1 1 560px", "minWidth": 0},
                         ),
-                        dmc.GridCol(
-                            dmc.Select(
-                                id="shortlist-filter-tier",
-                                placeholder="All Tiers",
-                                data=[{"label": "All Priority Tiers", "value": "ALL"}]
-                                + [{"label": t["label"], "value": t["value"]} for t in ALL_TIER_OPTIONS],
-                                value="ALL",
-                                allowDeselect=False,
-                            ),
-                            span={"base": 6, "sm": 3, "md": 2},
-                        ),
-                        dmc.GridCol(
-                            dmc.Select(
-                                id="shortlist-filter-pos",
-                                placeholder="Position",
-                                data=[
-                                    {"label": "All Positions", "value": "ALL"},
-                                    {"label": "Forwards (FW)", "value": "FW"},
-                                    {"label": "Midfielders (MF)", "value": "MF"},
-                                    {"label": "Defenders (DF)", "value": "DF"},
-                                ],
-                                value="ALL",
-                                allowDeselect=False,
-                            ),
-                            span={"base": 6, "sm": 3, "md": 2},
-                        ),
-                        dmc.GridCol(
-                            dmc.Select(
-                                id="shortlist-filter-subrole",
-                                placeholder="Sub-Role",
-                                data=[{"label": "All Sub-Roles", "value": "ALL"}]
-                                + [{"label": s, "value": s} for s in unique_subroles],
-                                value="ALL",
-                                allowDeselect=False,
-                            ),
-                            span={"base": 12, "sm": 4, "md": 2},
-                        ),
-                        dmc.GridCol(
-                            dmc.Group(
-                                [
-                                    dmc.SegmentedControl(
-                                        id="shortlist-view-mode",
-                                        data=[
-                                            {"label": "Cards", "value": "cards"},
-                                            {"label": "Board", "value": "board"},
-                                            {"label": "Table", "value": "table"},
-                                        ],
-                                        value="cards",
-                                        size="xs",
-                                        color="lime",
-                                    ),
-                                    dmc.Button(
-                                        "+ Add",
-                                        id="shortlist-open-add-btn",
-                                        variant="filled",
-                                        color="lime",
-                                        size="xs",
-                                        c="#101310",
-                                    ),
-                                    dmc.Button(
-                                        "Export CSV",
-                                        id="shortlist-export-btn",
-                                        variant="default",
-                                        size="xs",
-                                        style={"borderColor": BORDER, "backgroundColor": ELEVATED, "color": TEXT},
-                                    ),
-                                ],
-                                gap="xs",
-                                justify="flex-end",
-                                wrap="wrap",
-                            ),
-                            span={"base": 12, "sm": 8, "md": 3},
+                        dmc.Group(
+                            [
+                                dmc.SegmentedControl(
+                                    id="shortlist-view-mode",
+                                    data=[
+                                        {"label": "Cards", "value": "cards"},
+                                        {"label": "Board", "value": "board"},
+                                        {"label": "Table", "value": "table"},
+                                    ],
+                                    value="cards",
+                                    size="xs",
+                                    color="lime",
+                                ),
+                                dmc.Button(
+                                    "+ Add",
+                                    id="shortlist-open-add-btn",
+                                    variant="filled",
+                                    color="lime",
+                                    size="xs",
+                                    c="#101310",
+                                ),
+                                dmc.Button(
+                                    "CSV",
+                                    id="shortlist-export-btn",
+                                    variant="default",
+                                    size="xs",
+                                    attributes={"title": "Export shortlist to CSV"},
+                                    style={"borderColor": BORDER, "backgroundColor": ELEVATED, "color": TEXT},
+                                ),
+                            ],
+                            gap="xs",
+                            justify="flex-end",
+                            wrap="nowrap",
+                            style={"flexShrink": 0},
                         ),
                     ],
                     gap="sm",
+                    justify="space-between",
                     align="center",
+                    wrap="wrap",
                 ),
-                className="tl-card",
-                p="sm",
+                className="scout-command-toolbar",
                 mb="md",
             ),
 
@@ -699,22 +697,52 @@ def update_shortlist_view(
                         mb="sm",
                     ),
 
-                    # Peak Attribute Context Strip
-                    dmc.Group(
+                    # Top-3 Trait Analytical Bars
+                    dmc.SimpleGrid(
                         [
-                            dmc.Text(f"Peak Trait: {top_trait}", size="xs", c=MUTED),
-                            dmc.Text(
-                                f"{top_pct:.0f}th pct" if top_trait == top_attr else f"{top_pct:.0f}th pct ({top_attr})",
-                                size="xs",
-                                fw=700,
-                                c=pct_color,
-                                style={"fontVariantNumeric": "tabular-nums"},
-                            ),
+                            dmc.Box(
+                                [
+                                    dmc.Group(
+                                        [
+                                            dmc.Text(
+                                                {"Ball Security": "Security"}.get(a_name, a_name),
+                                                size="10.5px",
+                                                fw=600,
+                                                c=MUTED,
+                                                truncate="end",
+                                            ),
+                                            dmc.Text(
+                                                f"{a_val:.0f}th",
+                                                size="10.5px",
+                                                fw=700,
+                                                style={"color": get_percentile_tier(a_val)["color"], "fontVariantNumeric": "tabular-nums"},
+                                            ),
+                                        ],
+                                        justify="space-between",
+                                        gap=4,
+                                        wrap="nowrap",
+                                        mb=3,
+                                    ),
+                                    html.Div(
+                                        html.Div(
+                                            className="scout-pct-fill",
+                                            style={"width": f"{max(4.0, min(100.0, a_val)):.1f}%", "backgroundColor": get_percentile_tier(a_val)["bar_color"]},
+                                        ),
+                                        className="scout-pct-track",
+                                        style={"width": "100%"},
+                                    ),
+                                ]
+                            )
+                            for a_name, a_val in sorted(
+                                [(attr, float(p_row.get(c, 50.0) or 50.0)) for attr, c in ATTRIBUTE_COLUMNS.items()],
+                                key=lambda x: x[1],
+                                reverse=True,
+                            )[:3]
                         ],
-                        justify="space-between",
-                        px="xs",
-                        py=6,
+                        cols=3,
+                        spacing="xs",
                         mb="sm",
+                        p="xs",
                         style={"backgroundColor": ELEVATED, "borderRadius": "6px", "border": f"1px solid {BORDER}"},
                     ),
 
@@ -768,7 +796,7 @@ def update_shortlist_view(
                 style={"height": "100%"},
             )
 
-            card_cols.append(dmc.GridCol(card, span={"base": 12, "md": 6, "lg": 4}))
+            card_cols.append(dmc.GridCol(card, span={"base": 12, "md": 6, "lg": 6 if len(enriched) <= 2 else 4}))
 
         return metrics_strip, dmc.Grid(card_cols, gap="md")
 
@@ -807,16 +835,7 @@ def update_shortlist_view(
                                                 underline="hover",
                                                 truncate="end",
                                             ),
-                                            dmc.Group(
-                                                [
-                                                    render_subrole_pitch_svg(subrole, width=26, height=16, show_tooltip=False),
-                                                    dmc.Text(f"{p_row.get('Squad', '')} · Age {int(p_row.get('Age', 0))}", size="11px", c=MUTED, truncate="end"),
-                                                ],
-                                                gap=5,
-                                                align="center",
-                                                wrap="nowrap",
-                                                mt=2,
-                                            ),
+                                            dmc.Text(f"{p_row.get('Squad', '')} · Age {int(p_row.get('Age', 0))}", size="11px", c=MUTED, truncate="end", mt=2),
                                             dmc.Text(
                                                 f"{top_attr} · {top_pct:.0f}th pct",
                                                 size="11px",

@@ -20,10 +20,9 @@ from app.utils.styling import (
 )
 from app.utils.charts import build_radar_chart, build_comparison_bars, PLAYER_COMPARE_COLORS
 from app.utils.player_portraits import render_player_visual
-from app.utils.player_analysis import get_player_strengths_and_weaknesses
 from app.utils.metric_definitions import SAMPLE_SIZE_THRESHOLD
 from app.utils.report_generator import build_comparison_report_pdf
-from app.utils.football_visuals import render_subrole_pitch_svg, render_league_pill
+from app.utils.football_visuals import render_league_pill
 
 dash.register_page(__name__, path="/player-comparison", name="Compare", title="Compare Players — TOUCHLINE")
 
@@ -581,16 +580,16 @@ def update_comparison_views(selected_names, metric_mode="per90", show_deltas=Tru
         table_headers.append(
             dmc.TableTh(
                 dmc.Group([
-                    render_player_visual(p.get("Player_Unique", p["Player"]), pos=p.get("Pos"), ring_color=color, width=28, height=35, radius=4, aspect="4:5"),
+                    render_player_visual(p.get("Player_Unique", p["Player"]), pos=p.get("Pos"), ring_color=color, width=30, height=38, radius=5, aspect="4:5"),
                     dmc.Box([
                         dmc.Group([
-                            html.Span("●", style={"color": color, "fontSize": "11px", "lineHeight": 1}),
+                            html.Span("●", style={"color": color, "fontSize": "10px", "lineHeight": 1}),
                             dmc.Text(p["Player"], fw=700, c="var(--tl-text-primary)", size="xs", style={"whiteSpace": "nowrap"}),
                         ], gap=5, wrap="nowrap", justify="flex-end"),
                         dmc.Group([
                             role_badge,
-                            dmc.Text(f"{p['Squad']}", size="10px", c="var(--tl-text-muted)", style={"whiteSpace": "nowrap"}),
-                        ], gap=5, mt=2, wrap="nowrap", justify="flex-end"),
+                            dmc.Text(f"{p['Squad']}", size="10.5px", c="var(--tl-text-muted)", style={"whiteSpace": "nowrap"}),
+                        ], gap=5, mt=3, wrap="nowrap", justify="flex-end"),
                     ]),
                 ], gap="xs", align="center", wrap="nowrap", justify="flex-end"),
                 style={"textAlign": "right"},
@@ -830,7 +829,6 @@ def update_comparison_views(selected_names, metric_mode="per90", show_deltas=Tru
                                     dmc.Badge("BASELINE" if i == 0 else f"#{i+1}", color="lime" if i == 0 else "gray", variant="light", size="xs", style={"flexShrink": 0}),
                                 ], gap="xs", align="center", wrap="wrap"),
                                 dmc.Group([
-                                    render_subrole_pitch_svg(p.get("SubRole", p["Pos"]), width=32, height=20),
                                     position_badge(p["Pos"], p.get("SubRole", p["Pos"])),
                                     render_league_pill(p.get("Comp_Clean", "")),
                                     dmc.Text(
@@ -854,12 +852,28 @@ def update_comparison_views(selected_names, metric_mode="per90", show_deltas=Tru
                                 dmc.Text(f"{float(p.get('Gls_per90', 0.0)):.2f}", size="13.5px", fw=700, c="var(--tl-text-primary)", style={"fontVariantNumeric": "tabular-nums"}),
                             ]),
                             dmc.Box([
-                                dmc.Text("xG / 90", className="scout-section-kicker"),
-                                dmc.Text(f"{float(p.get('xG_per90', 0.0)):.2f}", size="13.5px", fw=700, c="var(--tl-text-primary)", style={"fontVariantNumeric": "tabular-nums"}),
+                                dmc.Text("xG / 90" if p.get("Pos") == "FW" else ("xA / 90" if p.get("Pos") == "MF" else "AERIAL %"), className="scout-section-kicker"),
+                                dmc.Text(
+                                    f"{float(p.get('xG_per90', 0.0)):.2f}" if p.get("Pos") == "FW" else (
+                                        f"{float(p.get('xA_per90', 0.0)):.2f}" if p.get("Pos") == "MF" else f"{float(p.get('Won%', 0.0)):.1f}%"
+                                    ),
+                                    size="13.5px",
+                                    fw=700,
+                                    c="var(--tl-text-primary)",
+                                    style={"fontVariantNumeric": "tabular-nums"},
+                                ),
                             ]),
                             dmc.Box([
-                                dmc.Text("PRG PASS / 90", className="scout-section-kicker"),
-                                dmc.Text(f"{float(p.get('PrgP_per90', 0.0)):.1f}", size="13.5px", fw=700, c="var(--tl-text-primary)", style={"fontVariantNumeric": "tabular-nums"}),
+                                dmc.Text("SHOTS / 90" if p.get("Pos") == "FW" else ("PRG PASS / 90" if p.get("Pos") == "MF" else "pAdj TKL+INT"), className="scout-section-kicker"),
+                                dmc.Text(
+                                    f"{float(p.get('Sh_per90', 0.0)):.2f}" if p.get("Pos") == "FW" else (
+                                        f"{float(p.get('PrgP_per90', 0.0)):.1f}" if p.get("Pos") == "MF" else f"{float(p.get('Tkl_pAdj_per90', 0.0)) + float(p.get('Int_pAdj_per90', 0.0)):.2f}"
+                                    ),
+                                    size="13.5px",
+                                    fw=700,
+                                    c="var(--tl-text-primary)",
+                                    style={"fontVariantNumeric": "tabular-nums"},
+                                ),
                             ]),
                             dmc.Box([
                                 dmc.Text("STYLE", className="scout-section-kicker"),

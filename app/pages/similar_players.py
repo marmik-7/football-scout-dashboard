@@ -19,7 +19,7 @@ from app.utils.data_loader import (
     format_nation_flag,
 )
 from app.utils.similarity import find_similar_players, explain_similarity, summarize_match_pair
-from app.utils.charts import build_radar_chart
+from app.utils.charts import build_radar_chart, build_similarity_gap_chart
 from app.utils.styling import (
     ELEVATED,
     BORDER,
@@ -35,7 +35,7 @@ from app.utils.styling import (
 )
 from app.utils.player_portraits import render_player_visual
 from app.utils.metric_definitions import get_sample_size_badge
-from app.utils.football_visuals import render_subrole_pitch_svg, render_league_pill
+from app.utils.football_visuals import render_league_pill
 
 dash.register_page(__name__, path="/similar-players", name="Similar Players", order=5)
 
@@ -259,10 +259,10 @@ def layout(player=None, **kwargs):
                                 dmc.Group(
                                     [
                                         dmc.Box([
-                                            dmc.Text("7-DIMENSIONAL SHAPE OVERLAY", size="10px", fw=700, c=ACCENT, style={"letterSpacing": "0.8px"}),
+                                            dmc.Text("7-DIMENSIONAL RESIDUAL GAP", size="10px", fw=700, c=ACCENT, style={"letterSpacing": "0.8px"}),
                                             dmc.Text("Benchmark vs. Closest Statistical Match", size="sm", fw=600, c=TEXT),
                                         ]),
-                                        dmc.Text("0–100 Scale", size="11px", c=MUTED),
+                                        dmc.Text("Match − Benchmark Δ", size="11px", c=MUTED),
                                     ],
                                     justify="space-between",
                                     align="flex-end",
@@ -409,8 +409,8 @@ def _render_anchor_card(ref_player, best_match=None, best_sim_pct=None, sim_expl
                             dmc.Stack(
                                 [
                                     dmc.Text(ref_name, size="md", fw=700, c=TEXT, lh=1.2),
-                                    dmc.Group([render_subrole_pitch_svg(ref_subrole, width=28, height=18, show_tooltip=False), dmc.Text(f"{ref_club}", size="xs", c=TEXT, fw=500), render_league_pill(ref_comp)], gap=6, wrap="wrap"),
-                                    dmc.Text(f"{ref_subrole} · {ref_flag} Age {ref_age} · {ref_min:,}'", size="11px", c=MUTED),
+                                    dmc.Group([dmc.Text(f"{ref_club}", size="xs", c=TEXT, fw=500), render_league_pill(ref_comp)], gap=6, wrap="wrap"),
+                                    dmc.Text(f"{ref_subrole} · {ref_flag} Age {ref_age} · {ref_min:,}'", size="11px", c=MUTED, truncate="end"),
                                     dmc.Text(
                                         f"Standout: {ref_snapshot}",
                                         size="11px",
@@ -499,13 +499,14 @@ def _render_anchor_card(ref_player, best_match=None, best_sim_pct=None, sim_expl
                             dmc.Stack(
                                 [
                                     dmc.Text(m_name, size="md", fw=700, c=TEXT, lh=1.2),
-                                    dmc.Group([render_subrole_pitch_svg(m_subrole, width=28, height=18, show_tooltip=False), dmc.Text(f"{m_club}", size="xs", c=TEXT, fw=500), render_league_pill(m_comp)], gap=6, wrap="wrap"),
+                                    dmc.Group([dmc.Text(f"{m_club}", size="xs", c=TEXT, fw=500), render_league_pill(m_comp)], gap=6, wrap="wrap"),
                                     dmc.Group(
                                         [
-                                            dmc.Text(f"{m_subrole} · {m_flag} Age {m_age} · {m_min:,}'", size="12px", c=MUTED),
+                                            dmc.Text(f"{m_subrole} · {m_flag} Age {m_age} · {m_min:,}'", size="11.5px", c=MUTED, truncate="end", style={"flex": 1, "minWidth": 0}),
                                             *([m_sample] if m_sample else []),
                                         ],
                                         gap=6,
+                                        wrap="nowrap",
                                     ),
                                 ],
                                 gap=3,
@@ -742,7 +743,7 @@ def update_similar_players(
         sim_explanation=sim_explanation,
         multi_compare_href=multi_compare_href,
     )
-    radar_fig = build_radar_chart([ref_player, best_match], include_position_avg=False, height=390, theme=theme)
+    radar_fig = build_similarity_gap_chart(ref_player, best_match, height=375, theme=theme)
     methodology = _render_drivers_and_notes(sim_explanation, effective_mode)
     header = dmc.TableThead(
         dmc.TableTr(
@@ -823,15 +824,16 @@ def update_similar_players(
                         dmc.Group(
                             [
                                 html.Button(
-                                    html.Span("+ Compare", className="tl-queue-label"),
+                                    html.Span("+ Queue", className="tl-queue-label"),
                                     type="button",
                                     className="tl-queue-compare-btn",
-                                    **{"data-compare-player": cand_unique},
+                                    **{"data-compare-player": cand_unique, "data-queue-compact": "1"},
+                                    title="Add candidate to floating Compare Queue",
                                 ),
                                 render_dossier_action_link(f"/player-profile?player={quote(cand_unique)}", label="Profile"),
                                 render_dossier_action_link(
                                     f"/player-comparison?player1={quote(ref_unique_str)}&player2={quote(cand_unique)}",
-                                    label="Compare",
+                                    label="Compare →",
                                 ),
                             ],
                             gap="xs",

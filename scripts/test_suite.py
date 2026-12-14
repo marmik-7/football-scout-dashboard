@@ -10,7 +10,6 @@ app = dash.Dash(__name__, use_pages=True, pages_folder="../app/pages")
 
 from app.utils.data_loader import (
     load_data,
-    get_unique_competitions,
     get_unique_subroles,
     get_player_by_name,
 )
@@ -743,10 +742,18 @@ def run_full_scout_test_suite():
     pitch_map = _ser(render_pitch_zone_heatmap([("Def Pen", 10, "#5A6559"), ("Att Pen", 90, "#B8F34A")], 100.0))
     assert "tl-pitch-map" in pitch_map and "tl-pitch-zone__cell" in pitch_map
 
-    # Home spotlight switcher (4 archetypes)
+    # Home spotlight switcher (4 archetypes) + Launchpad
+    home_ui = _ser(overview.layout())
+    assert "home-hero-search" in home_ui and "tl-launchpad-panel" in home_ui
     for role_key in ("creator", "finisher", "progressor", "anchor"):
         sp_ui = _ser(overview.update_overview_spotlight(role_key))
         assert "tl-spotlight--broadcast" in sp_ui
+
+    # Explorer URL query param hydration
+    exp_url_ui = _ser(player_explorer.layout(comp="Premier League", pos="MF", age="U23"))
+    assert '"value": "Premier League"' in exp_url_ui
+    assert '"value": "MF"' in exp_url_ui
+    assert '"value": "U23"' in exp_url_ui
 
     # Pizza compact mode (show_legend=False) + hub annotation
     compact_pizza = build_pizza_chart(get_player_by_name("Florian Wirtz"), height=276, show_legend=False)

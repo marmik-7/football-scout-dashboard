@@ -333,7 +333,7 @@ def render_player_visual(
     width=None,
     height=None,
     aspect="4:5",
-    show_vignette=False,
+    show_vignette=True,
     style=None,
 ):
     """

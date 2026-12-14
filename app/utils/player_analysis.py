@@ -7,7 +7,6 @@ assessments, and contextual scouting summaries.
 from typing import Dict, Any, List, Tuple
 import pandas as pd
 
-from app.utils.data_loader import get_position_averages
 from app.utils.styling import ATTRIBUTE_COLUMNS
 from app.utils.metric_definitions import (
     ROLE_EVALUATION_ATTRIBUTES,
@@ -274,69 +273,3 @@ def get_recruitment_suitability_assessment(player_series) -> Dict[str, Any]:
             "and requires video and live match verification before tactical or recruitment decisions."
         ),
     }
-
-
-def generate_scouting_report(player_series) -> str:
-    """
-    Generates a professional data-driven scouting summary written from the perspective
-    of a Chief Scout and recruitment analyst.
-    """
-    if player_series is None:
-        return "No player data available."
-
-    name = player_series["Player"]
-    club = player_series["Squad"]
-    comp = player_series.get("Comp_Clean", "Big 5")
-    pos = player_series["Pos"]
-    pos_full = {"DF": "Defender", "MF": "Midfielder", "FW": "Forward"}.get(pos, pos)
-    subrole = player_series.get("SubRole", "Tactical Specialist")
-    style = player_series.get("PlayingStyle_Name", "Tactical Specialist")
-    minutes = int(player_series.get("Min", 0))
-
-    strengths, weaknesses = get_player_strengths_and_weaknesses(player_series)
-    strength_names = [f"{s['attribute']} ({s['score']:.1f}th pct)" for s in strengths]
-    weakness_names = [f"{w['attribute']} ({w['score']:.1f}th pct)" for w in weaknesses]
-
-    sample_ctx = "establishing a reliable statistical baseline" if minutes >= SAMPLE_SIZE_THRESHOLD else "representing an emerging sample requiring sample-size caution"
-
-    summary_text = (
-        f"{name} operates as a {subrole} ({pos_full}) for {club} in the {comp}, logging {minutes:,} minutes ({sample_ctx}). "
-        f"Tactical clustering places them within the '{style}' archetype. "
-    )
-
-    if strength_names:
-        summary_text += f"Primary role strengths relative to positional peers include {', '.join(strength_names)}. "
-
-    if weakness_names:
-        summary_text += f"Key areas for tactical monitoring or development include {', '.join(weakness_names)}. "
-    else:
-        summary_text += "Maintains balanced output across core role responsibilities without pronounced statistical deficits. "
-
-    summary_text += "Final recruitment evaluation requires complementary video assessment of off-ball positioning and structural discipline."
-
-    return summary_text
-
-
-def get_player_attribute_comparison(player_series):
-    """
-    Returns comparison between player's percentile scores and position peer averages.
-    """
-    if player_series is None:
-        return []
-
-    pos = player_series["Pos"]
-    pos_avgs = get_position_averages(pos)
-
-    comparison = []
-    for attr, col in ATTRIBUTE_COLUMNS.items():
-        player_score = float(player_series[col])
-        pos_avg = pos_avgs.get(attr, 50.0)
-        diff = player_score - pos_avg
-        comparison.append({
-            "attribute": attr,
-            "player_score": round(player_score, 1),
-            "position_avg": round(pos_avg, 1),
-            "diff": round(diff, 1),
-        })
-
-    return comparison

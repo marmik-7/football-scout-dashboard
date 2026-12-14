@@ -3,7 +3,7 @@ from dash import html, dcc
 from urllib.parse import quote
 
 from app.utils.metric_definitions import SAMPLE_SIZE_THRESHOLD
-from app.utils.player_portraits import render_player_portrait, render_player_visual
+from app.utils.player_portraits import render_player_visual
 
 # --------------------------------------------------
 # TOUCHLINE DESIGN SYSTEM TOKENS (DARK-FIRST EDITORIAL)
@@ -28,46 +28,15 @@ THEME_TOKENS = {
         "accent_emerald_border": "rgba(184, 243, 74, 0.34)",
         "card_bg": "#191E19",
     },
-    "light": {
-        "bg_canvas": "#101310",
-        "bg_sidebar": "#141814",
-        "bg_surface_primary": "#191E19",
-        "bg_surface_secondary": "#1E241E",
-        "bg_surface_elevated": "#202720",
-        "border_hairline": "#303830",
-        "border_subtle": "#232A23",
-        "border_focus": "#B8F34A",
-        "text_primary": "#F0F2EB",
-        "text_secondary": "#CDD4C9",
-        "text_muted": "#A7AFA4",
-        "accent_lime": "#B8F34A",
-        "accent_emerald": "#B8F34A",
-        "accent_emerald_dim": "rgba(184, 243, 74, 0.12)",
-        "accent_emerald_border": "rgba(184, 243, 74, 0.34)",
-        "card_bg": "#191E19",
-    },
 }
 
 # CSS variable references for cohesive dark-first styling
-BG = "var(--scout-bg, #101310)"
 PANEL = "var(--scout-surface-primary, #191E19)"
-PANEL_ALT = "var(--scout-surface-secondary, #1E241E)"
 ELEVATED = "var(--scout-surface-elevated, #202720)"
 BORDER = "var(--scout-border, #303830)"
-BORDER_SUBTLE = "var(--scout-border-subtle, #232A23)"
 TEXT = "var(--scout-text-primary, #F0F2EB)"
 MUTED = "var(--scout-text-secondary, #CDD4C9)"
-SUBTLE = "var(--scout-text-muted, #A7AFA4)"
 ACCENT = "var(--scout-accent, #B8F34A)"
-ACCENT_BG = "var(--scout-accent-dim, rgba(184, 243, 74, 0.12))"
-ACCENT_BORDER = "var(--scout-accent-border, rgba(184, 243, 74, 0.34))"
-
-# Positional and cluster accents (calibrated for #101310 dark surfaces)
-POSITION_COLORS = {
-    "DF": "#6EC4DB",  # Defender Tactical Cyan
-    "MF": "#B8F34A",  # Midfielder Signature Lime
-    "FW": "#E5A94C",  # Forward Warm Amber
-}
 
 POSITION_BADGE_MAP = {
     "DF": "cyan",
@@ -261,61 +230,6 @@ def create_page_header(title, subtitle=None, badge_text=None, extra=None, eyebro
     return dmc.Box(children, className="scout-masthead")
 
 
-def create_metric_card(title, value, description=None, color=None):
-    """
-    Creates a restrained analytical metric tile aligned to the TOUCHLINE charcoal palette.
-    """
-    val_color = color if color and str(color).startswith("#") else "var(--scout-text-primary, #F0F2EB)"
-    if color in ["cyan", "blue"]:
-        val_color = "var(--scout-semantic-teal, #6CD4A0)"
-    elif color in ["emerald", "teal", "lime"]:
-        val_color = "var(--scout-accent, #B8F34A)"
-    elif color in ["amber", "yellow", "orange"]:
-        val_color = "var(--scout-semantic-amber, #D9A441)"
-    elif color in ["crimson", "red"]:
-        val_color = "var(--scout-semantic-red, #CF6A6A)"
-
-    return dmc.Card(
-        children=[
-            dmc.Box(
-                [
-                    dmc.Text(title.upper(), className="scout-section-kicker"),
-                    dmc.Title(
-                        str(value),
-                        order=2,
-                        mt=6,
-                        style={
-                            "fontVariantNumeric": "tabular-nums",
-                            "fontWeight": 700,
-                            "letterSpacing": "-0.025em",
-                            "fontSize": "24px",
-                            "lineHeight": 1.15,
-                            "color": val_color,
-                        },
-                    ),
-                    dmc.Text(
-                        description,
-                        size="12px",
-                        mt=5,
-                        style={
-                            "lineHeight": 1.45,
-                            "color": "var(--scout-text-muted, #969D94)",
-                        },
-                    ) if description else html.Div(),
-                ]
-            ),
-        ],
-        withBorder=True,
-        radius="md",
-        p="md",
-        style={
-            "backgroundColor": PANEL,
-            "borderColor": BORDER,
-            "height": "100%",
-        },
-    )
-
-
 def create_workspace_band(children, title=None, kicker=None, subtitle=None, extra_header=None, className="scout-band", style=None):
     """
     Creates an editorial hairline-divided workspace band without unnecessary nested boxes.
@@ -370,63 +284,6 @@ def create_workspace_band(children, title=None, kicker=None, subtitle=None, extr
         band_children.append(children)
 
     return dmc.Box(band_children, className=className, style=style or {})
-
-
-def create_section_card(children, title=None, subtitle=None, extra_header=None, style=None):
-    """
-    Creates a restrained architectural surface plane with minimal padding and hairline border.
-    """
-    card_children = []
-
-    if title or extra_header is not None:
-        header_box = dmc.Box(
-            [
-                dmc.Title(
-                    title,
-                    order=4,
-                    style={
-                        "fontWeight": 600,
-                        "letterSpacing": "-0.015em",
-                        "fontSize": "15px",
-                        "color": "var(--scout-text-primary, #F0F2EB)",
-                    },
-                ) if title else html.Div(),
-                dmc.Text(
-                    subtitle,
-                    size="12px",
-                    mt=3,
-                    style={
-                        "lineHeight": 1.45,
-                        "color": "var(--scout-text-muted, #969D94)",
-                    },
-                ) if subtitle else html.Div(),
-            ],
-            style={"minWidth": 0},
-        )
-        if extra_header is not None:
-            card_children.append(
-                dmc.Group([header_box, extra_header], justify="space-between", align="center", wrap="wrap", gap="sm", mb="sm")
-            )
-        else:
-            card_children.append(dmc.Box(header_box, mb="sm"))
-
-    if isinstance(children, list):
-        card_children.extend(children)
-    else:
-        card_children.append(children)
-
-    base_style = {
-        "backgroundColor": PANEL,
-        "borderColor": BORDER,
-    }
-    if style:
-        base_style.update(style)
-
-    return dmc.Box(
-        card_children,
-        className="scout-plane",
-        style=base_style,
-    )
 
 
 def position_badge(pos, label=None, size="xs", variant="light"):
@@ -634,8 +491,18 @@ def render_percentile_bar_track(label, score_val, raw_text=None):
                 [
                     dmc.Group(
                         [
+                            html.Span(
+                                style={
+                                    "width": "6px",
+                                    "height": "6px",
+                                    "borderRadius": "999px",
+                                    "backgroundColor": tier_info["bar_color"],
+                                    "display": "inline-block",
+                                    "flexShrink": 0,
+                                }
+                            ),
                             dmc.Text(label, fw=600, size="13.5px", c="var(--scout-text-primary)"),
-                            dmc.Badge(tier_info["tier"], color=tier_info["badge_color"], variant="light", size="xs"),
+                            dmc.Text(tier_info["tier"], size="10.5px", fw=500, c="var(--scout-text-muted)"),
                         ],
                         gap="xs",
                         align="center",
